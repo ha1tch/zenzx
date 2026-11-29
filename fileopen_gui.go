@@ -39,6 +39,7 @@ func fileOpenSets() []zenui.FilterSet {
 		{Name: "Recordings", Exts: []string{"rzx"}},
 		{Name: "Screens", Exts: []string{"scr"}},
 		{Name: "Next programs", Exts: []string{"nex"}},
+		{Name: "Symbol files", Exts: symbolFileExts}, // for the debugger, not the machine
 	}
 }
 

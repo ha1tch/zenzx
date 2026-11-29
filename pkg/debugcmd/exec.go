@@ -94,6 +94,18 @@ func Exec(e *debug.Engine, c Command) (out string, quit bool, err error) {
 		// is visible. Here we report that it is handled by the caller.
 		return "", false, fmt.Errorf("reset: handled by the surface, not the engine")
 
+	case VerbSym:
+		out, err := execSym(e, c.Args)
+		return out, false, err
+
+	case VerbView:
+		out, err := execView(e, c.Args)
+		return out, false, err
+
+	case VerbStop:
+		out, err := execStop(e, c.Args)
+		return out, false, err
+
 	default:
 		return "", false, fmt.Errorf("command not implemented")
 	}
@@ -160,9 +172,17 @@ func helpText() string {
   mem ADDR [LEN] | mem ADDR..END       hex+ASCII memory dump (default 64)
   dis [ADDR] [N] | u                   disassemble N instrs (default 8, from PC)
   set REG VALUE | set (ADDR) VALUE     poke a register or a memory byte
+  sym FILE | sym | sym -               read a symbol file / count / forget
+  view ADDR [TYPE] [as NAME] [in GROUP]  show a variable (Watches window)
+  view | view -NAME | view -           list the views / remove one / all
+  stop NAME OP VALUE | stop NAME changes  stop a run when a variable is ==
+                                       != < > <= >= a value (or eq ne lt
+                                       gt le ge), or changes
+  stop | stop -NAME | stop -           list the stops / remove one / all
   reset                                reset the machine
   info                                 target, PC, cycles, armed breaks/watches
   help | ?                             this list
   quit | q                             leave
- addresses: $hhhh or 0xhhhh hex, #ddd decimal, bare token hex`, "\n")
+ addresses: $hhhh or 0xhhhh hex, #ddd decimal, bare token hex, or a symbol's name
+ types: u8 u16 u32 with dec hex bin bcd; asciiz; pascal; char N`, "\n")
 }

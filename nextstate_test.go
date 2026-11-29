@@ -153,6 +153,8 @@ func TestNextStateLeavesOutExactlyThese(t *testing.T) {
 		got[s.Field+" ("+s.Reason+")"] = true
 	}
 	want := strings.Split(strings.TrimSpace(`
+debug.Engine.lastStop (kind interface)
+debug.Engine.m (kind interface)
 z80.Z80.ContendedIODelay (kind func)
 z80.Z80.ContendedMemDelay (kind func)
 z80.Z80.FastPortReadIn (kind func)
@@ -195,6 +197,8 @@ zenzx.ZenZX.audio (policy field)
 zenzx.ZenZX.auto (policy field)
 zenzx.ZenZX.card2 (policy field)
 zenzx.ZenZX.cardsApproved (policy field)
+zenzx.ZenZX.debugHeld (policy field)
+zenzx.ZenZX.debugStop (kind interface)
 zenzx.ZenZX.display (kind interface)
 zenzx.ZenZX.escape (policy field)
 zenzx.ZenZX.firstProgram (policy field)

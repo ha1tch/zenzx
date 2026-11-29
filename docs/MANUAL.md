@@ -354,6 +354,8 @@ guest:
 | `Alt+T` | Toggle tape mode (accurate / fast) |
 | `Alt+I` | Tape info window: status and block list |
 | `Alt+M` | Open or close the machine dock (see [Several machines](#several-machines-gui)) |
+| `Alt+D` | Open or close the debugger (Option+D on a Mac); the same as Developer > Debugger in the Help and Tools menu. Typing `quit` in it closes it too |
+| `Alt+W` | Show the debugger's Watches window, or send it away (Option+W on a Mac); the same as Developer > Watches in the Help and Tools menu |
 
 ### Spectrum keyboard mapping
 
@@ -633,7 +635,7 @@ byte that was recorded. A game plays itself, as it did when recorded.
 Hover the mouse within 10px of the top window edge and hold it still for
 100ms -- a menu bar slides in with eight menus: **File** (**Open...** for any
 file the program loads, routed as a drop is; **Export...**, which writes the machine as a program of one file that starts as the machine is now; **Preferences...**, one window for
-every setting kept between sessions, in three tabs (Appearance, Machines and Files; a click, or
+every setting kept between sessions, in five tabs (Appearance, Machines, Keyboard, Files and Debugger; a click, or
 Left, Right and Tab, changes tab) with the settings grouped under headings in each; and **Quit**, for systems with no
 application menu), **Machine** (reset, **Pause** or **Play** as the machine
 needs, **Stop**, which ends the machine, and every supported model grouped by manufacturer, switched
@@ -642,12 +644,12 @@ which opens the pages listed in `custom-roms/rom-archives.json`: Rodolfo Guerra'
 floppy drive and a Next's SD cards, the same two sections on every model, greyed where the machine has none),
 **Snapshot**, **View** (FPS counter, border, full screen, display scale, layouts, screenshots),
 and **Theme** (Dark/Light/Spectrum, plus a font submenu with six bundled
-BDF faces). A small circle with three lines (the burger) at the right of the bar opens the Help
+BDF faces). A small circle with three lines (the burger) at the right of the bar opens the Help and Tools
 menu, in titled sections: **Help** (the in-app reference
 covering every menu, shortcut and flag, **ZenZX Manual**, which opens this manual as a PDF
 (`zenzx-<version>-manual.pdf`) from beside the program, or from the release page when it is
 not there, **About...**, **Acknowledgements...** and **ZenZX website**),
-and **Tools** (**Developer** > **Debugger**). The button at the left of the bar, four small slanted bars (////), drawn like the teeth of the Spectrum logo, swaps the menus for a toolbar of what is used most: Reset, Play, Pause and Stop, then Tapes, Disks, SD Cards, Snapshots and Screenshots, which open those windows. Each is a small picture; rest the pointer on one for half a second and its name appears. Disks and SD Cards are left out where the machine has none, and in a narrow window the buttons that do not fit are behind a button of three dots that opens them as a menu. The menus slide up out of the bar, the toolbar slides up in and the bars turn, and are dimmer while the toolbar is in; the same button brings the menus back. Which of the two you left is kept for the next run. The logo at the right of the bar is only a picture. The border display is the
+and **Tools** (**Developer** > **Debugger** and **Watches**, the window of the variables the debugger is asked to show). The button at the left of the bar, four small slanted bars (////), drawn like the teeth of the Spectrum logo, swaps the menus for a toolbar of what is used most: Reset, Play, Pause and Stop, then Tapes, Disks, SD Cards, Snapshots and Screenshots, which open those windows. Each is a small picture; rest the pointer on one for half a second and its name appears. Disks and SD Cards are left out where the machine has none, and in a narrow window the buttons that do not fit are behind a button of three dots that opens them as a menu. The menus slide up out of the bar, the toolbar slides up in and the bars turn, and are dimmer while the toolbar is in; the same button brings the menus back. Which of the two you left is kept for the next run. The logo at the right of the bar is only a picture. The border display is the
 user's to choose except where the picture decides it (a tiled layout, a Layer 2
 mode that fills the frame); see `docs/gui.md`.
 

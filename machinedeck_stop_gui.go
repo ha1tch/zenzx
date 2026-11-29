@@ -104,6 +104,9 @@ func (d *machineDeck) destroy(m *deckMachine) {
 func (d *machineDeck) makeIdle() {
 	m := d.machines[0]
 	zx := m.zx
+	if d.onMachineGone != nil {
+		d.onMachineGone(zx) // close any debugger attached to it before it is torn down
+	}
 	saveDiskOnClose(zx)
 	zx.detachNextBootChain()
 	if m.thumbW != 0 {

@@ -94,6 +94,18 @@ func (w *prefsWindow) tipTarget(x, y int, textW func(string) int) (key, text str
 			if c := w.checks[si][ri]; c != nil {
 				try(c.Bounds(area, w.lineH, textW))
 			}
+			if st := w.steppers[si][ri]; st != nil {
+				try(w.labels[si][ri])
+				down, up := "<", ">"
+				if st.Big > 0 {
+					down, up = "<<", ">>" // the outer pair
+				}
+				first, okFirst := st.ButtonRect(down, area, w.lineH, textW)
+				last, okLast := st.ButtonRect(up, area, w.lineH, textW)
+				if okFirst && okLast {
+					try(zenui.Rect{X: first.X, Y: first.Y, W: last.X + last.W - first.X, H: first.H})
+				}
+			}
 			if found {
 				if w.labels[si][ri].W > 0 {
 					hit = zenui.Rect{X: w.labels[si][ri].X, Y: hit.Y, W: hit.X + hit.W - w.labels[si][ri].X, H: hit.H}

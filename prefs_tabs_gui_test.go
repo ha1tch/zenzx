@@ -18,7 +18,7 @@ func prefsClickAt(w *prefsWindow, r zenui.Renderer, x, y int) prefsResult {
 func TestPreferencesTabsGroupEveryRow(t *testing.T) {
 	b, zx := newTestBar(t, nil, "")
 	w := newPrefsWindow(b.prefSections(zx), "", func() {})
-	if want := []string{"Appearance", "Machines", "Keyboard", "Files"}; !reflect.DeepEqual(w.tabNames, want) {
+	if want := []string{"Appearance", "Machines", "Keyboard", "Files", "Debugger"}; !reflect.DeepEqual(w.tabNames, want) {
 		t.Fatalf("tabs %v, want %v", w.tabNames, want)
 	}
 	if !reflect.DeepEqual(w.tabs.Labels, w.tabNames) {
@@ -38,6 +38,7 @@ func TestPreferencesTabsGroupEveryRow(t *testing.T) {
 		"Display zoom": "Appearance", "Fixed menu bar": "Appearance",
 		"Machine dock": "Machines", "Several machines": "Machines", "A loaded snapshot": "Machines", "Autoload tape": "Machines",
 		"A plain drop": "Files", "With Shift held": "Files", "Escape": "Keyboard",
+		"Colours": "Debugger", "Line spacing": "Debugger", "Run budget": "Debugger",
 	} {
 		if tabOf[label] != tab {
 			t.Errorf("%q is on %q, want %q", label, tabOf[label], tab)

@@ -21,6 +21,22 @@ var fileOpenExts = []string{"tap", "tzx", "sna", "z80", "szx", "zxs", "zms", "rz
 // recentFilesMax is how many are kept.
 const recentFilesMax = 20
 
+// symbolFileExts are the extensions of the symbol files the debugger reads (a zenas, pasmo or
+// sjasmplus .sym; a CSpect or z88dk .map). File > Open offers them too, and a drop takes them,
+// but they are not loaded into the machine: they go to its debugger (hud_gui.go).
+var symbolFileExts = []string{"sym", "map"}
+
+// isSymbolFile says path is a symbol file by its name: one of symbolFileExts.
+func isSymbolFile(path string) bool {
+	ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(path)), ".")
+	for _, e := range symbolFileExts {
+		if e == ext {
+			return true
+		}
+	}
+	return false
+}
+
 // isOpenableFile says path is of a kind File > Open takes: one of fileOpenExts. (Snapshots that
 // Save Timestamped or Quick Save make are files like the rest, and may be listed.)
 func isOpenableFile(path string) bool {

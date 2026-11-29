@@ -49,7 +49,7 @@ func TestBarInsetsFor(t *testing.T) {
 }
 
 // The two buttons sit at the two ends, inside the strip, and never overlap each other or the
-// logo, which moved left for the Help button and is no longer a button.
+// logo, which moved left for the Help and Tools button and is no longer a button.
 func TestBarButtonsAreAtTheEnds(t *testing.T) {
 	const screenW = 900
 	b, _ := testBar(t, screenW)
@@ -65,7 +65,7 @@ func TestBarButtonsAreAtTheEnds(t *testing.T) {
 		t.Errorf("the toggle button %+v runs into the labels", tg)
 	}
 	if d := b.widget.DecorationX(); d > 0 && d < screenW && d >= hp.X {
-		t.Errorf("the logo starts at %d, under or right of the Help button at %d", d, hp.X)
+		t.Errorf("the logo starts at %d, under or right of the Help and Tools button at %d", d, hp.X)
 	}
 	// The labels start after the toggle button.
 	if got := b.widget.LabelsEndX(); got <= tg.X+tg.W {
@@ -160,7 +160,7 @@ func TestToolbarItemsFollowTheMachine(t *testing.T) {
 }
 
 // The buttons that fit, side by side, in order, between the toggle button and the logo or the
-// Help button. When they do not all fit, a "more" button follows those that do, and stands for
+// Help and Tools button. When they do not all fit, a "more" button follows those that do, and stands for
 // the rest.
 func TestToolbarLayoutFitsOrOverflows(t *testing.T) {
 	b, _ := testBar(t, 1200)
@@ -179,7 +179,7 @@ func TestToolbarLayoutFitsOrOverflows(t *testing.T) {
 			t.Errorf("button %d at %+v after %d", i, s.rect, prev)
 		}
 		if s.rect.X+s.rect.W > end {
-			t.Errorf("button %d at %+v reaches the Help button at %d", i, s.rect, end)
+			t.Errorf("button %d at %+v reaches the Help and Tools button at %d", i, s.rect, end)
 		}
 		prev = s.rect.X + s.rect.W
 		if s.label == "" && s.rect.W != b.stripH()-2 {
@@ -217,7 +217,7 @@ func TestToolbarLayoutFitsOrOverflows(t *testing.T) {
 			}
 		}
 		if hp := b.helpButton(n); got[len(got)-1].rect.X+got[len(got)-1].rect.W > hp.X {
-			t.Errorf("%d wide: the last button %+v reaches the Help button at %d", n, got[len(got)-1].rect, hp.X)
+			t.Errorf("%d wide: the last button %+v reaches the Help and Tools button at %d", n, got[len(got)-1].rect, hp.X)
 		}
 	}
 	if !overflowed {
@@ -265,7 +265,7 @@ func TestOverflowMenuHoldsTheRest(t *testing.T) {
 		}
 	}
 	if st := b.helpButtonState(screenW, 0, 0); st != logoIdle {
-		t.Errorf("the Help button is %v while the overflow menu is open", st)
+		t.Errorf("the Help and Tools button is %v while the overflow menu is open", st)
 	}
 	for i, e := range b.logoSpec {
 		if e.label == "Snapshots" {
@@ -275,15 +275,15 @@ func TestOverflowMenuHoldsTheRest(t *testing.T) {
 	if ran != 1 {
 		t.Errorf("choosing Snapshots ran %d", ran)
 	}
-	// The Help button's own menu is the Help button's again.
+	// The Help and Tools button's own menu is the Help and Tools button's again.
 	b.closeMenus()
 	b.openLogoMenu(screenW)
 	if b.overflowOpen {
-		t.Error("overflowOpen stays set for the Help menu")
+		t.Error("overflowOpen stays set for the Help and Tools menu")
 	}
 	hx, hy := centre(b.helpButton(screenW))
 	if st := b.helpButtonState(screenW, hx, hy); st != logoPressed {
-		t.Errorf("the Help button is %v while its menu is open", st)
+		t.Errorf("the Help and Tools button is %v while its menu is open", st)
 	}
 }
 
@@ -333,8 +333,8 @@ func TestHoverHints(t *testing.T) {
 		t.Errorf("over the toggle button with the menus: %q", text)
 	}
 	hx, hy := centre(b.helpButton(screenW))
-	if _, text, _ := b.tipTarget(screenW, hx, hy); text != "Help" {
-		t.Errorf("over the Help button: %q", text)
+	if _, text, _ := b.tipTarget(screenW, hx, hy); text != "Help and Tools" {
+		t.Errorf("over the Help and Tools button: %q", text)
 	}
 	if key, _, _ := b.tipTarget(screenW, screenW/2, ty); key != "" {
 		t.Errorf("over the middle of the bar: %q", key)
@@ -413,16 +413,16 @@ func TestToolbarSlide(t *testing.T) {
 	}
 }
 
-// Toggling closes a dropdown that is open, the Help menu included.
+// Toggling closes a dropdown that is open, the Help and Tools menu included.
 func TestToggleToolbarClosesMenus(t *testing.T) {
 	b, zx := testBar(t, 900)
 	b.openLogoMenu(900)
 	if b.logoMenu == nil {
-		t.Fatal("the Help menu did not open")
+		t.Fatal("the Help and Tools menu did not open")
 	}
 	b.toggleToolbar(zx)
 	if b.logoMenu != nil {
-		t.Error("the Help menu stayed open under the toolbar")
+		t.Error("the Help and Tools menu stayed open under the toolbar")
 	}
 }
 
@@ -465,11 +465,11 @@ func TestPressOnTheHelpButtonOpensTheHelpMenu(t *testing.T) {
 	b, zx := testBar(t, screenW)
 	x, y := centre(b.helpButton(screenW))
 	if !b.barButtonsInput(zx, clickAt(x, y), screenW) || b.logoMenu == nil {
-		t.Fatalf("a press on the Help button: menu open = %v", b.logoMenu != nil)
+		t.Fatalf("a press on the Help and Tools button: menu open = %v", b.logoMenu != nil)
 	}
 	// The menu hangs from the button's right edge, as the logo's used to hang from the window's.
 	if hb := b.helpButton(screenW); b.logoMenu == nil || hb.X+hb.W > screenW {
-		t.Errorf("Help button %+v is not inside the window", hb)
+		t.Errorf("Help and Tools button %+v is not inside the window", hb)
 	}
 	// The logo is only a picture.
 	if d := b.widget.DecorationX(); d > 0 && d < screenW {
@@ -572,7 +572,7 @@ func TestBarButtonCursor(t *testing.T) {
 	}
 }
 
-// The toolbar button is pressed in while the toolbar is the bar; the Help button while its menu is
+// The toolbar button is pressed in while the toolbar is the bar; the Help and Tools button while its menu is
 // open; both are raised under the pointer and plain otherwise.
 func TestBarButtonStates(t *testing.T) {
 	const screenW = 900
@@ -913,7 +913,7 @@ func TestDrawBurger(t *testing.T) {
 	}
 }
 
-// The Help button is a circle: symmetric, inside its rectangle, each pixel painted once, the edge
+// The Help and Tools button is a circle: symmetric, inside its rectangle, each pixel painted once, the edge
 // inside the disc, and the burger's box inside the circle.
 func TestHelpCircle(t *testing.T) {
 	for _, rc := range []zenui.Rect{{X: 900, Y: 1, W: 24, H: 22}, {X: 10, Y: 1, W: 36, H: 34}, {X: 0, Y: 0, W: 13, H: 13}, {X: 3, Y: 2, W: 70, H: 70}} {
@@ -1003,7 +1003,7 @@ func TestToggleButtonIsASquare(t *testing.T) {
 	}
 }
 
-// The Help button's circle is two pixels in from the button on every side, and one pixel more
+// The Help and Tools button's circle is two pixels in from the button on every side, and one pixel more
 // where that would leave it even across, so that it has a middle row and column of pixels.
 func TestHelpCircleIsTwoPixelsSmaller(t *testing.T) {
 	for _, rc := range []zenui.Rect{{X: 900, Y: 1, W: 24, H: 22}, {X: 10, Y: 1, W: 36, H: 34}, {X: 10, Y: 1, W: 31, H: 29}} {

@@ -274,6 +274,9 @@ func TestFileOpenSetsCoverExactlyWhatItTakes(t *testing.T) {
 		for _, x := range fileOpenExts {
 			found = found || x == e
 		}
+		for _, x := range symbolFileExts { // these go to the debugger, and are in a set of their own
+			found = found || x == e
+		}
 		if !found {
 			t.Errorf(".%s is in a medium's set but File > Open does not take it", e)
 		}

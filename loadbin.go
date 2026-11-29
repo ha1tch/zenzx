@@ -4,33 +4,17 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/ha1tch/zentools/pkg/zxn"
+	"github.com/ha1tch/zenzx/pkg/debug"
 )
 
-// ParseAddr parses an unsigned 16-bit address in hex (0x.. or $..) or decimal.
-func ParseAddr(s string) (uint16, error) {
-	s = strings.TrimSpace(s)
-	var v uint64
-	var err error
-	switch {
-	case strings.HasPrefix(s, "0x"), strings.HasPrefix(s, "0X"):
-		v, err = strconv.ParseUint(s[2:], 16, 32)
-	case strings.HasPrefix(s, "$"):
-		v, err = strconv.ParseUint(s[1:], 16, 32)
-	default:
-		v, err = strconv.ParseUint(s, 10, 32)
-	}
-	if err != nil {
-		return 0, err
-	}
-	if v > 0xFFFF {
-		return 0, fmt.Errorf("address 0x%X exceeds 64K address space", v)
-	}
-	return uint16(v), nil
-}
+// ParseAddr is the one address reader, debug.ParseAddr: $hhhh/0xhhhh hex, #ddd decimal, %bbbb
+// binary, a bare token hex (the ZX convention), and a value over 0xFFFF refused rather than
+// truncated. A bare token now reads as hex, not decimal as it did before the debugcore merge --
+// write #8000 for decimal (see docs/proposals/debugcore.md section 3).
+func ParseAddr(s string) (uint16, error) { return debug.ParseAddr(s) }
 
 // ParseAddrSigned parses an address like ParseAddr, but accepts -1 to mean
 // "leave PC unchanged". Returns -1 for that case, otherwise the address.

@@ -18,17 +18,17 @@ import "github.com/ha1tch/zenui"
 
 // What goes with the strip when it is taller than its usual menuStripHeight: the logo and the
 // rainbow are made from the strip's height (zenui does that, and the rainbow's two sizes are the
-// package variables that drawBar sets), and the Help button's room and edges follow it here.
+// package variables that drawBar sets), and the Help and Tools button's room and edges follow it here.
 
 // rainbowBandFor is the width of each of the rainbow's bands in a strip h high: 16 pixels in
 // the usual one of 24, and in the same proportion in another, so the rainbow keeps its shape.
 func rainbowBandFor(h int) int { return max(1, 16*h/menuStripHeight) }
 
-// logoButtonPadFor is the room between the logo and the Help button's edge in a strip h high:
+// logoButtonPadFor is the room between the logo and the Help and Tools button's edge in a strip h high:
 // logoButtonPad in the usual one, more in a taller one.
 func logoButtonPadFor(h int) int { return max(logoButtonPad, logoButtonPad*h/menuStripHeight) }
 
-// logoBevelThickness is the thickness of the Help button's edges in a strip h high: one pixel in
+// logoBevelThickness is the thickness of the Help and Tools button's edges in a strip h high: one pixel in
 // the usual one, and in a taller one the nearest whole number of pixels in proportion.
 func logoBevelThickness(h int) int { return max(1, (h+menuStripHeight/2)/menuStripHeight) }
 
@@ -89,14 +89,14 @@ func (b *appMenuBar) barY() int {
 func (b *appMenuBar) drawBar(screenW, screenH int) int {
 	b.barK = b.barScale(screenW, screenH)
 	barY := b.barY()
-	// The labels are drawn at the bar's scale, and those that would run under the Help button are not
+	// The labels are drawn at the bar's scale, and those that would run under the Help and Tools button are not
 	// drawn at all (labelsLimit).
 	var r zenui.Renderer = &barScaleRenderer{Renderer: b.renderer, k: b.scaleOfBar(), inBar: true, limit: b.labelsLimit(screenW)}
 	r = b.withPopupShadow(r, true, 0)
 	// The rainbow of the Spectrum theme is as tall as the strip and keeps its shape; the logo of
 	// the other themes is made from the strip's height by zenui itself.
 	zenui.RainbowScanlines, zenui.RainbowBandWidth = b.stripH(), rainbowBandFor(b.stripH())
-	// Room at the two ends for the toolbar button and the Help button, and the labels out of the
+	// Room at the two ends for the toolbar button and the Help and Tools button, and the labels out of the
 	// strip as far as the slide to the toolbar has gone (barbuttons_gui.go).
 	left, right := barInsetsFor(b.stripH())
 	b.widget.SetInsets(left, right)
@@ -131,7 +131,7 @@ func (r *barScaleRenderer) LineHeight(scale int) int { return r.Renderer.LineHei
 
 func (r *barScaleRenderer) DrawText(s string, x, y, scale int, c zenui.Colour) {
 	if r.inBar && scale == 1 && r.limit > 0 && !labelFits(x-labelPadX, r.Renderer.TextWidth(s, r.k), r.limit) {
-		return // a label in the strip that does not fit before the Help button
+		return // a label in the strip that does not fit before the Help and Tools button
 	}
 	r.Renderer.DrawText(s, x, y, r.scale(scale), c)
 }
@@ -151,7 +151,7 @@ const labelPadX = 8
 // before limit.
 func labelFits(boxX, textW, limit int) bool { return boxX+textW+2*labelPadX <= limit }
 
-// labelsLimit is where the labels must end: just before the Help button. A narrow window has no
+// labelsLimit is where the labels must end: just before the Help and Tools button. A narrow window has no
 // room for all of them, and the ones that would run under the button are hidden, and have no
 // input (maskHiddenLabels), not drawn over it.
 func (b *appMenuBar) labelsLimit(screenW int) int { return b.helpButton(screenW).X - 2 }

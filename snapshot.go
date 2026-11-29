@@ -383,14 +383,8 @@ func (zx *ZenZX) SaveSnapshot(filename string) error {
 		return zx.saveNextSnapshot(filename, metadata)
 	}
 
-	// Create binary snapshot data
-	file, err := os.Create(filename)
-	if err != nil {
-		return fmt.Errorf("creating snapshot file: %w", err)
-	}
-	defer file.Close()
-
-	// Use buffered writer for better performance
+	// Build the snapshot image in memory first, then write it to the file. Building first means
+	// the bytes can also be returned without a file (SnapshotBytes, for CMD_READ_STATE).
 	writer := &bytes.Buffer{}
 
 	// Write header
@@ -510,6 +504,11 @@ func (zx *ZenZX) SaveSnapshot(filename string) error {
 	}
 
 	// Write binary file
+	file, err := os.Create(filename)
+	if err != nil {
+		return fmt.Errorf("creating snapshot file: %w", err)
+	}
+	defer file.Close()
 	if _, err := file.Write(writer.Bytes()); err != nil {
 		return fmt.Errorf("writing to file: %w", err)
 	}

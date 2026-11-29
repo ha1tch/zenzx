@@ -4,7 +4,109 @@ All notable changes to ZenZX are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.51.1] - 2026-11-29
+
+### Added
+
+- **A script has the debugger: `debug <line>`, `wait-stop [timeout]` and `resume`.** `debug`
+  runs one debugger command as typed in the window -- `debug break collide`, `debug stop lives
+  < 3`, `debug regs`, `debug mem sprites 32` -- on the machine's one engine, so what a script
+  arms is what the window shows; `wait-stop` is a barrier that waits, with the machine running
+  as it runs in the window, until a breakpoint, a watchpoint or a stop condition holds it, then
+  prints the stop and the registers; `resume` lets the held machine go on. The window's
+  debugger has a `script FILE` verb that runs a `.zen` against the machine it is attached to.
+  docs/zenscript.md and docs/DEBUGGING.md section 10.
+- **A breakpoint, a watchpoint or a stop condition stops the machine while it runs free, not only
+  under the debugger's `run`.** The engine's gate checks them in the machine's own frame loop
+  (pkg/debug/gate.go), so a stop fires in whichever frame it comes, with the interrupts and the
+  keys as they were; the machine is held there (debugstop.go), the window's debugger opens on it
+  and says why, and closing the debugger lets it go on. Before, a breakpoint armed in the
+  debugger and left to a free-running machine never fired.
+- **DeZog's Continue runs the machine frame by frame, with its interrupts.** The DZRP session's
+  continue runs the machine's own frames through the gate instead of the engine's CPU-only loop,
+  so a program that waits on the frame interrupt (`HALT`, a `FRAMES` loop) runs under the
+  debugger as it does without it; it used to idle at the HALT for ever.
+- **Remote debugging over DZRP, the protocol of DeZog (the VS Code extension), so a developer can
+  attach a debugger to a running machine from VS Code.** It is a third surface over the same debug
+  engine the HUD and the command line use, so a breakpoint or a watch set from the editor is the
+  same one the HUD shows. `-dzrp on` opens a listener per machine (base port 14000, one per machine
+  with `-multi`), `-dzrp-host` sets the interface (localhost by default), and `-dzrp-config` prints
+  the DeZog launch.json for the running machines. The transport also carries a strict extension,
+  DZENRP, that a capable client discovers through the capability bitfield: it lists the running
+  machines and selects among them over one socket, and reports each machine's registers, memory,
+  symbols and counts. A stock DeZog, which speaks plain DZRP, still works with no plugin by opening
+  one socket per machine; `-dzrp-plain` turns the extension off for a client that misbehaves when it
+  sees the extra commands. The register, memory, port, state, breakpoint and watchpoint commands and
+  CONTINUE/PAUSE all run against the real machine. A client watchpoint appears in the debugger's
+  Watches window like any other.
+- **A Go client for DZRP (`pkg/dzrpclient`), the first of its kind.** It speaks the whole protocol,
+  written against DeZog's own, and is what the remote-debugging transport is tested against
+  end to end.
+- **DeZog loads the program itself.** The four commands its `load:` of a `.sna`, `.z80` or `.nex`
+  sends -- WRITE_BANK, SET_SLOT, SET_BORDER and INTERRUPT_ON_OFF -- are answered against the real
+  machine, as the CSpect DeZog plugin and the ZX Next's dezogif answer them: a bank's bytes go into
+  the bank itself (the ROM's two pages into the ROM image, as `-rom0` would), a 128K pages its
+  0xC000 slot, a Next writes its MMU register. A real 48K `.sna` sent the way DeZog sends it ends
+  in the same machine state as ZenZX's own loading of the file, byte for byte. `loadObjs` with a
+  plain binary already worked. So the machine is started with nothing loaded and `-dzrp on`, and
+  the editor's launch configuration names the program.
+- **`-dzrp-config` prints a launch.json with the whole workflow in it:** the `sjasmplus` SLD that
+  zenas and zendis write with `--sld`, `loadObjs` and `execAddress` for the binary (or `load` for a
+  snapshot, as a comment), `topOfStack`, and `startAutomatically: false` to pair with
+  `-dzrp-break`. Paste, fill in the three names, F5.
+- **`-dzrp-config-dir DIR` writes it into the project instead, and fills it in.** The
+  configurations go into `DIR/.vscode/launch.json`: ZenZX's own entries from an earlier run are
+  replaced, every other entry in the file (another extension's, the developer's) is kept as it
+  is, comments included. When the folder holds one `.sld`, the configuration names it, the `.bin`
+  beside it, its lowest label as the entry point and its highest `*stack*` label as the top of
+  stack, so the file launches as written. Help and Tools > Developer has the same as "Write DeZog
+  config...", beside "Copy DeZog config" for the clipboard. There is one configuration per
+  machine and no compound: DeZog runs one session per VS Code window and refuses a second, so a
+  second machine is a second window.
+- **Open in VS Code... opens the project in VS Code with the configuration written.** Help and
+  Tools > Developer > Open in VS Code... writes `.vscode/launch.json` into the chosen project
+  folder as above and opens the folder in a new VS Code window, which outlives ZenZX. The command
+  it runs is `code` on the PATH, or the `vscodeCommand` setting of settings.json -- a path, or a
+  command with its own flags for a VS Code instance of its own (`--user-data-dir`,
+  `--extensions-dir`), a quoted part staying one word; `-vscode` sets it for one run. The setting
+  has no row in the Preferences window yet: that window has choices, switches and steppers, and
+  a text row is a new kind.
+- **`-dzrp-break` in the window too.** A machine served to a debugger is held at its entry until
+  the debugger continues or steps it, in the window as in a headless run; behind the front machine
+  the deck leaves a held machine where it is.
+- **Breakpoint conditions are accepted.** DeZog evaluates a condition itself on every hit and
+  continues when it is false, so the machine's part is only the stop; a condition used to be refused
+  with ID 0, which DeZog reported as a failed breakpoint. INIT now clears the session's breakpoints
+  and client watches, as the reference servers do, so restarting the debug session against a
+  machine that kept running does not inherit the previous session's stops.
+
+### Fixed
+
+- **The DZRP frame length was counted wrong, so no stock DeZog could attach.** A command's length
+  field counts the payload alone, as DeZog sends it; the reader was counting the sequence and
+  command-ID bytes too, which desynchronised the stream after the first frame. Found by the new Go
+  client driving the transport.
+- **DeZog ran straight past every breakpoint.** A stop was reported with bank 0, and DeZog matches a
+  stop to its breakpoint by long address (address plus the bank the breakpoint was set with, plus
+  one), so the lookup missed and DeZog resumed without a word. Every stop now carries the bank of
+  the slot PC is in, plus one, as the CSpect DeZog plugin and dezogif report it. Two more errors in
+  the same picture: GET_REGISTERS sent its slot count and slots as words where DeZog reads bytes,
+  and a 48K reported its RAM as bank 0 where DeZog's model has bank 1.
+- **DeZog hung on its sixteenth command.** The sequence number is a whole byte, 1 to 255; the
+  response echoed only its low four bits, so every sixteenth reply went out as sequence 0 -- a
+  notification -- and DeZog waited for the reply for ever. The first session to show a stop was the
+  first to get that far.
+- **DeZog's Step Over, Step Into and Step Out ran on to the next breakpoint.** A step is a
+  CONTINUE to a temporary breakpoint at the next instruction or the return, and the stop there
+  was reported as a breakpoint hit (reason 2); DeZog has no breakpoint at that address, so it
+  resumed. A stop at a temporary breakpoint alone is now reported as reason 0, as the reference
+  servers report it; watched live: step over 54 to 55, step into 55 to 56, step out to the
+  caller's line 49.
+- **SET_REGISTER could not set AF.** The register facade had every pair but AF, so the AF of every
+  snapshot DeZog loads, and an AF edit in its Registers view, was dropped. Found by the `.sna`
+  parity test.
+
+## [0.51.0] - 2026-11-28
 
 ### Added
 
@@ -22,6 +124,54 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   is closed first, and whether the toolbar is in is kept in `settings.json` (`toolbar`), so the next
   run starts as this one ended.
   Needs zenui's new `MenuBar.SetInsets` and `SetLabelsOffset` (0.4.0).
+- **A little colour in the debugger's assembler and machine code, in the Catppuccin palette.** In a
+  disassembly the address is dimmed (Overlay 1), the bytes are Teal, the mnemonic Mauve, registers and
+  condition codes Blue and numbers Peach; in a memory dump the address and the bytes likewise.
+  Punctuation, names and every other line of the transcript stay in the text colour. Preferences >
+  Debugger > Colours chooses Mocha (the default), Macchiato or Frappe, the palette's three
+  dark flavours, or Off; it is `debuggerColours` in `settings.json`. Latte is not offered: the
+  debugger's panel is dark in every theme (`hud_highlight_gui.go`).
+- **A Spectrum Next is disassembled as Z80N in the debugger.** The debugger of the window decoded
+  every machine as a Z80, so the Next's own instructions (NEXTREG, MUL D,E, the rest) came out as
+  undefined bytes. A machine's code is now decoded as its model's, asked again before every
+  command, so a machine switched to or from a Next is followed (`hudTargetFor`, `Engine.SetTarget`).
+  The standalone `zendbg -model next` already did.
+- **Symbol files in the debugger: `sym FILE`.** A zenas or pasmo `.sym`, a CSpect map, an sjasmplus
+  `--sym` file or a z88dk `.map` is read through zentools' `symfile`, the reader zendis disassembles
+  with. A name is then taken wherever a command takes an address (`break main`, `mem score`,
+  `run to loop`, `set (lives) 3`; a name comes before a number, `$face` is still the address), and a
+  disassembly has `name:` lines and names in place of the numbers an instruction jumps to, calls,
+  or reads and writes. `sym` counts them, more files add, `sym -` forgets; each machine has its own.
+  In the window's debugger and in `zendbg` alike (`pkg/debug/symbols.go`, `debugcmd.ParseFor`).
+  A symbol file (`.sym`, `.map`) dropped on the window goes to the debugger, which reads it and
+  says what it read; dropped with the debugger closed, a toast says to open it first (`Alt+D`)
+  and try again. File > Open reads one either way, the debugger's transcript saying what was
+  read when it is open, a toast when it is not (`zenzx_gui.go`'s `routeFiles`).
+- **A Watches window: the variables being watched, floating over the picture.** `view ADDR [TYPE]
+  [as NAME] [in GROUP]` in the debugger shows a variable, and the window with it; Developer > Watches
+  and `Alt+W` show it and send it away. It is live: the values are read every frame, with the
+  debugger closed and the machine running too. The variables are in groups whose headings fold and
+  unfold, and a click on a variable's type opens a menu that changes it: 8, 16 or 32 bits in
+  decimal, hexadecimal, binary or BCD; ASCIIZ, Pascal or a fixed array of characters; or removes
+  it. It is dragged by its title, made small or sent away by its corner buttons, and scrolled by
+  the wheel. `view` lists the views with their values (in `zendbg` too), `view -NAME` removes one
+  (`pkg/debug/views.go`, `watches_gui.go`).
+- **Stop watches: `stop NAME OP VALUE` stops a run when a watched variable reaches a value, or
+  `stop NAME changes` when it changes at all.** OP is `==`, `!=`, `<`, `>`, `<=`, `>=` (or the
+  words `eq`, `ne`, `lt`, `gt`, `le`, `ge`, which every keyboard and every font has), and VALUE is
+  a number in the variable's own base, or with `$`, `0x`, `#` or `%` to say another one, or the
+  text for a variable that is one. A condition that fires stops `run` and `run to`, reopens the
+  debugger if it was closed, and is said in the transcript (`FRAMES >= 600, it is 600`, `(while
+  running)` added when the debugger was shut); the Watches window shows it too, the variable's
+  row picked out and a small marker by it, with the condition under the row until cleared. `stop`
+  alone lists what is armed, `stop NAME` clears one and `stop -` clears them all; the same from
+  the Watches window, on a variable's type menu (`pkg/debug/stops.go`, `pkg/debugcmd/stop.go`).
+- **A Debugger tab in Preferences, with two more settings.** Line spacing adds room between the lines
+  of the debugger's transcript, in pixels, from 0 (the default) to 10 (`debuggerLineGap`). Run budget
+  is the most instructions, in millions, that `run` executes before it stops by itself, from 1 to 100
+  (`debuggerRunBudget`); it was fixed at 20 million, which is still the default, and it applies to
+  every machine's debugger at once. Both are numbers with buttons to step them down and up: rows
+  of the Preferences window can now be zenui's Stepper, beside the choices and the switches.
 - **A GUI program for FreeBSD that needs no cgo, built from Linux (T-96).** `make cross` now builds
   the GUI for freebsd/amd64 and freebsd/arm64 with `CGO_ENABLED=0`
   (`-gcflags="github.com/ebitengine/purego/internal/fakecgo=-std"`): raylib-go has a cgo-free FreeBSD
@@ -104,8 +254,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `phantomtypist_test.go`, `phantomtypist_wiring_test.go`, `tapeautoload_gui_test.go`,
   `pkg/settingsconfig/tapeautoload_test.go`. Closes T-105; see `docs/RESOLVED.md`.
 
+- **The debugger and zenscript share one command core.** The in-emulator debugger (the HUD and `zendbg`) and `.zen` scripts now read addresses, resolve symbol names, and compare memory through one shared layer (`pkg/debug`), instead of three grown-apart copies. Each machine has one symbol table: a `sym` from the debugger names addresses in a script's `wait-mem`, and a `sym` in a script names a view in the debugger's Watches window, in the same run. `sym` now adds to the table and `sym -` forgets it, in scripts as in the debugger (a script that reloads a rebuilt program writes `sym -` then `sym FILE`). A view made by naming a symbol follows that symbol when the table changes, and says so. Script `wait-mem` and `expect-mem` gained a type (`lives u16 >= 1000`, `name asciiz == "GAME OVER"`) and `wait-mem NAME changes`. An address over 64K is refused everywhere, rather than silently truncated. See docs/proposals/debugcore.md.
+
 ### Changed
 
+- **Bare addresses in `.zen` scripts are hexadecimal now, not decimal.** To match the debugger and the ZX convention, a bare number in a script's `bin`, `wait-mem`, `expect-mem`, and in the `-bin-addr`/`-rom-at` flags, is read as hex: `8000` is `0x8000`. Write `#8000` for decimal. (The debugger already read bare addresses as hex; this aligns scripts with it.)
+- **Untyped `wait-mem`/`expect-mem` reads a byte, so a value over 255 is now an error.** `lives >= 1000` with no type is refused (1000 does not fit the byte it reads) rather than silently never matching; write `lives u16 >= 1000` for the 16-bit value, or `#232` for the byte.
 - **The bar's text grows only while its labels take 80% of the window's width or less, not 60%,** so that X2 and X3 begin in narrower windows (in the default face, X2 from 713 pixels wide and X3 from 1069).
 - **A label that would run under the Help button is hidden.** In a window too narrow for all the labels the last ones are no longer drawn beneath the button, and the pointer does nothing over where they were.
 - **The burger's three lines are a pixel further apart.** The top line is a pixel higher and the bottom one a pixel lower, the middle one where it was, so that the picture is still centred in the circle to the pixel.
@@ -163,6 +317,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A double click in a browser** needs its two clicks within half a second on the same row; it was
   any second click on the selected row, so a row chosen with the keys opened on a single click.
 - ZenZX needs zenui v0.4.0.
+- **The debugger's text is in the font chosen in Preferences when that is a monospaced one,** and in
+  Sinclair Narrow, as it always was, when it is not (Tom Thumb is the one bundled face that is not).
+  A font picked while the debugger is open shows in it at once (`hudFontFor`, `debugHUD.SetFont`).
+- **Developer > Debugger closes the debugger when it is open,** as `Alt+D` does; it only ever
+  opened it. `Alt+D` is now in the Help window's key list and in the manual's, where it was missing.
+- **The Help menu is the Help and Tools menu,** in the hint over its button and in the documents: it
+  holds the debugger under Tools, which "Help" did not say. Its rows are as they were.
+- **The debugger's buttons work, and there are three of them: Run, Step into and Reset.** The five that
+  were drawn did nothing: no click reached them. A press now runs the button's command (`run`, `step`,
+  `reset`) and leaves in the transcript what typing it leaves; the button under the pointer is lit and
+  the status beside the row names it. Pause is gone (the machine is paused for as long as the debugger
+  is open), the second Run is gone (it was the first again), and Stop, which reset the machine, is
+  Reset with the Machine menu's picture for it, since Stop in that menu ends the machine
+  (`hudButtons`, `debugHUD.UpdatePointer`).
+
+### Fixed
+
+- **`quit` typed in the debugger closes it.** It gave the keyboard back to the machine and left the
+  panel on the screen: the command cleared the debugger's hold on the keyboard without starting
+  the slide that takes the panel away. From there Developer > Debugger played the opening slide over
+  the panel that was still showing, and with Escape set to Disabled (the default) only `Alt+D`, pressed
+  twice, would close it. `quit` now closes the debugger the way `Alt+D` does
+  (`TestHUDQuitClosesThePanel`, which fails with the fix taken out).
 
 ## [0.50.0] - 2026-11-21
 

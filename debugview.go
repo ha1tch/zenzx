@@ -3,7 +3,10 @@
 
 package zenzx
 
-import "github.com/ha1tch/zen80/z80"
+import (
+	"github.com/ha1tch/zen80/z80"
+	"github.com/ha1tch/zenzx/pkg/debug"
+)
 
 // DebugView is the narrow, embedder-facing handle a debugger attaches to a
 // running machine. It is the T-39 machine facade's debugging seam and
@@ -33,18 +36,29 @@ func (zx *ZenZX) Debug() DebugView {
 	return DebugView{zx: zx}
 }
 
+// Symbols is the machine's symbol table, one per machine, shared by every debugger surface over
+// it (the HUD session, zendbg, a running script). Made empty on first use.
+func (zx *ZenZX) Symbols() *debug.Symbols {
+	if zx.syms == nil {
+		zx.syms = debug.NewSymbols()
+	}
+	return zx.syms
+}
+
 // --- registers -------------------------------------------------------------
 
 // Regs is a snapshot of the CPU's registers at one instant. It is a copy:
 // reading it never touches the live CPU, and writing a field here does not
 // change the machine. Use SetReg to write a register back.
 type Regs struct {
-	A, F, B, C, D, E, H, L uint8
-	IXH, IXL, IYH, IYL     uint8
-	I, R                   uint8
-	SP, PC, WZ             uint16
-	IFF1, IFF2, Halted     bool
-	Cycles                 uint64
+	A, F, B, C, D, E, H, L         uint8
+	Ap, Fp, Bp, Cp, Dp, Ep, Hp, Lp uint8 // alternate (shadow) set
+	IXH, IXL, IYH, IYL             uint8
+	I, R                           uint8
+	SP, PC, WZ                     uint16
+	IM                             uint8 // interrupt mode 0, 1 or 2
+	IFF1, IFF2, Halted             bool
+	Cycles                         uint64
 }
 
 // Regs reads the live CPU's registers into a snapshot.
@@ -52,9 +66,11 @@ func (d DebugView) Regs() Regs {
 	c := d.zx.cpu
 	return Regs{
 		A: c.A, F: c.F, B: c.B, C: c.C, D: c.D, E: c.E, H: c.H, L: c.L,
+		Ap: c.A_, Fp: c.F_, Bp: c.B_, Cp: c.C_, Dp: c.D_, Ep: c.E_, Hp: c.H_, Lp: c.L_,
 		IXH: c.IXH, IXL: c.IXL, IYH: c.IYH, IYL: c.IYL,
 		I: c.I, R: c.R,
 		SP: c.SP, PC: c.PC, WZ: c.WZ,
+		IM:   c.IM,
 		IFF1: c.IFF1, IFF2: c.IFF2, Halted: c.Halted,
 		Cycles: c.Cycles,
 	}
@@ -78,6 +94,7 @@ const (
 	RegE  RegName = "E"
 	RegH  RegName = "H"
 	RegL  RegName = "L"
+	RegAF RegName = "AF"
 	RegBC RegName = "BC"
 	RegDE RegName = "DE"
 	RegHL RegName = "HL"
@@ -85,6 +102,31 @@ const (
 	RegIY RegName = "IY"
 	RegSP RegName = "SP"
 	RegPC RegName = "PC"
+
+	// Individual index halves, for DZRP CMD_SET_REGISTER (numbers 22-25).
+	RegIXH RegName = "IXH"
+	RegIXL RegName = "IXL"
+	RegIYH RegName = "IYH"
+	RegIYL RegName = "IYL"
+
+	// Interrupt vector / refresh and interrupt mode.
+	RegI  RegName = "I"
+	RegR  RegName = "R"
+	RegIM RegName = "IM"
+
+	// Alternate (shadow) set: bytes, pairs, and AF' for completeness.
+	RegAp  RegName = "A'"
+	RegFp  RegName = "F'"
+	RegBp  RegName = "B'"
+	RegCp  RegName = "C'"
+	RegDp  RegName = "D'"
+	RegEp  RegName = "E'"
+	RegHp  RegName = "H'"
+	RegLp  RegName = "L'"
+	RegAFp RegName = "AF'"
+	RegBCp RegName = "BC'"
+	RegDEp RegName = "DE'"
+	RegHLp RegName = "HL'"
 )
 
 // SetReg writes a register or register pair. An 8-bit register ignores the
@@ -109,6 +151,8 @@ func (d DebugView) SetReg(name RegName, value uint16) (ok bool) {
 		c.H = lo
 	case RegL:
 		c.L = lo
+	case RegAF:
+		c.A, c.F = uint8(value>>8), lo
 	case RegBC:
 		c.B, c.C = uint8(value>>8), lo
 	case RegDE:
@@ -123,6 +167,47 @@ func (d DebugView) SetReg(name RegName, value uint16) (ok bool) {
 		c.SP = value
 	case RegPC:
 		c.PC = value
+	case RegIXH:
+		c.IXH = lo
+	case RegIXL:
+		c.IXL = lo
+	case RegIYH:
+		c.IYH = lo
+	case RegIYL:
+		c.IYL = lo
+	case RegI:
+		c.I = lo
+	case RegR:
+		c.R = lo
+	case RegIM:
+		if lo > 2 {
+			return false
+		}
+		c.IM = lo
+	case RegAp:
+		c.A_ = lo
+	case RegFp:
+		c.F_ = lo
+	case RegBp:
+		c.B_ = lo
+	case RegCp:
+		c.C_ = lo
+	case RegDp:
+		c.D_ = lo
+	case RegEp:
+		c.E_ = lo
+	case RegHp:
+		c.H_ = lo
+	case RegLp:
+		c.L_ = lo
+	case RegAFp:
+		c.A_, c.F_ = uint8(value>>8), lo
+	case RegBCp:
+		c.B_, c.C_ = uint8(value>>8), lo
+	case RegDEp:
+		c.D_, c.E_ = uint8(value>>8), lo
+	case RegHLp:
+		c.H_, c.L_ = uint8(value>>8), lo
 	default:
 		return false
 	}

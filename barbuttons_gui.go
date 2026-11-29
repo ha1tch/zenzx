@@ -18,7 +18,7 @@ import (
 // teeth, in one colour like the other menu icons, in a rounded rectangle. It swaps the menu's labels for a toolbar of the actions
 // used most, sliding the labels up out of the strip and the toolbar up into it (and the other
 // way back), while the bars turn. At the right is the burger button, a thin circle with three
-// thin lines in it, which opens the Help menu the logo used to open: the logo is only a picture
+// thin lines in it, which opens the Help and Tools menu the logo used to open: the logo is only a picture
 // now, moved left to make room for it. Both are drawn here, over the strip that zenui draws;
 // zenui keeps room for them (MenuBar.SetInsets) and does the sliding of the labels
 // (MenuBar.SetLabelsOffset).
@@ -32,7 +32,7 @@ func helpWidthFor(h int) int   { return h }
 
 // barInsetsFor is the room zenui leaves at the strip's two ends in a strip h high: at the left
 // the toolbar button and a pad either side of it, so that the labels start where the toolbar
-// does; at the right the Help button and the room between it and the logo. (zenui puts its own
+// does; at the right the Help and Tools button and the room between it and the logo. (zenui puts its own
 // 8 pixels between the labels' end, the logo and the window's edge, and counts from here.)
 func barInsetsFor(h int) (left, right int) {
 	pad := logoButtonPadFor(h)
@@ -42,14 +42,14 @@ func barInsetsFor(h int) (left, right int) {
 }
 
 // toggleButton is the toolbar button's rectangle in the bar's own coordinates: at the left end, a
-// pad in, and as tall as the strip less its edges. It sits a pixel higher than the Help button
+// pad in, and as tall as the strip less its edges. It sits a pixel higher than the Help and Tools button
 // (against the top, where that one has its pixel of margin), as it was asked to.
 func (b *appMenuBar) toggleButton() zenui.Rect {
 	h := b.stripH()
 	return zenui.Rect{X: logoButtonPadFor(h), Y: 0, W: toggleWidthFor(h), H: h - 2}
 }
 
-// helpButton is the Help button's rectangle: at the right end, a pad in.
+// helpButton is the Help and Tools button's rectangle: at the right end, a pad in.
 func (b *appMenuBar) helpButton(screenW int) zenui.Rect {
 	h := b.stripH()
 	w := helpWidthFor(h)
@@ -63,7 +63,7 @@ func (b *appMenuBar) toggleHotZone() zenui.Rect {
 	return zenui.Rect{X: 0, Y: 0, W: r.X + r.W + logoButtonPadFor(b.stripH())/2, H: b.stripH()}
 }
 
-// helpHotZone is where a press opens the Help menu: the same, at the right.
+// helpHotZone is where a press opens the Help and Tools menu: the same, at the right.
 func (b *appMenuBar) helpHotZone(screenW int) zenui.Rect {
 	r := b.helpButton(screenW)
 	x := r.X - logoButtonPadFor(b.stripH())/2
@@ -122,7 +122,7 @@ type toolbarSlot struct {
 }
 
 // toolbarLayout puts the buttons of b.toolbarCur side by side from where the labels start. When
-// they do not all fit before the logo or the Help button, the ones that fit are kept, and a "more"
+// they do not all fit before the logo or the Help and Tools button, the ones that fit are kept, and a "more"
 // button after them stands for the rest: it opens them as a menu (openOverflow), so that nothing
 // the toolbar has is out of reach in a narrow window.
 func (b *appMenuBar) toolbarLayout(screenW int) []toolbarSlot {
@@ -302,7 +302,7 @@ func (b *appMenuBar) toggleButtonState(mouseX, mouseY int) logoButtonState {
 	return logoIdle
 }
 
-// helpButtonState is how the Help button looks: pressed in while its menu is open.
+// helpButtonState is how the Help and Tools button looks: pressed in while its menu is open.
 func (b *appMenuBar) helpButtonState(screenW, mouseX, mouseY int) logoButtonState {
 	if b.logoMenu != nil && !b.overflowOpen {
 		return logoPressed
@@ -525,7 +525,7 @@ func strokeCircle(r zenui.Renderer, rc zenui.Rect, c zenui.Colour) {
 	}
 }
 
-// drawBarCircle draws the face of the Help button: a circle with a thin light edge and, at rest, no
+// drawBarCircle draws the face of the Help and Tools button: a circle with a thin light edge and, at rest, no
 // face; a faint one under the pointer; a darker one while its menu is open. rc is in the bar's
 // coordinates and barY pixels from where it rests (the bar slides). ink is the text's colour.
 func drawBarCircle(r zenui.Renderer, rc zenui.Rect, barY int, state logoButtonState, ink zenui.Colour) {
@@ -543,7 +543,7 @@ func drawBarCircle(r zenui.Renderer, rc zenui.Rect, barY int, state logoButtonSt
 	strokeCircle(r, rc, edge)
 }
 
-// circleOf is the square that holds the Help button's circle: the button's own, two pixels in on
+// circleOf is the square that holds the Help and Tools button's circle: the button's own, two pixels in on
 // every side, and made odd across if it is even, so that the circle has a middle row and a middle
 // column of pixels and what is drawn in it (three one-pixel lines) can be exactly centred.
 func circleOf(rc zenui.Rect) zenui.Rect {
@@ -565,7 +565,7 @@ func circleIconBox(rc zenui.Rect) zenui.Rect {
 	return zenui.Rect{X: rc.X + (rc.W-w)/2, Y: rc.Y + (rc.H-h)/2, W: w, H: h}
 }
 
-// drawBurger draws the Help button's picture in box: three thin horizontal lines, the
+// drawBurger draws the Help and Tools button's picture in box: three thin horizontal lines, the
 // middle one halfway.
 func drawBurger(r zenui.Renderer, box zenui.Rect, c zenui.Colour) {
 	t := max(1, box.H/8) | 1 // odd, so that the middle line can be centred in an odd box
@@ -649,7 +649,7 @@ func (b *appMenuBar) tipTarget(screenW, mx, my int) (key, text string, rc zenui.
 		}
 		return "toggle:" + text, text, b.toggleButton()
 	case b.helpHotZone(screenW).Contains(mx, my):
-		return "help", "Help", b.helpButton(screenW)
+		return "help", "Help and Tools", b.helpButton(screenW)
 	case b.toolbarSettled():
 		for _, s := range b.toolbarLayout(screenW) {
 			if s.tip != "" && s.rect.Contains(mx, my) {

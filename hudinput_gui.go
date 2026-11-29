@@ -46,6 +46,22 @@ func hudInput() zenui.Input {
 	return in
 }
 
+// pointerInput is the frame's pointer and nothing of the keyboard, for a surface that takes
+// no keys (the Watches window). It leaves the queue of typed characters alone, so whatever
+// else reads the keyboard this frame loses nothing to it.
+func pointerInput() zenui.Input {
+	return zenui.Input{
+		MouseX:            int(rl.GetMouseX()),
+		MouseY:            int(rl.GetMouseY()),
+		MouseDown:         rl.IsMouseButtonDown(rl.MouseLeftButton),
+		MousePressed:      rl.IsMouseButtonPressed(rl.MouseLeftButton),
+		MouseRightPressed: rl.IsMouseButtonPressed(rl.MouseRightButton),
+		MouseRightDown:    rl.IsMouseButtonDown(rl.MouseRightButton),
+		WheelY:            rl.GetMouseWheelMove(),
+		DeltaTime:         rl.GetFrameTime(),
+	}
+}
+
 // pressedChars maps the raylib keys pressed this frame to characters, for the
 // fallback input path. It covers what the debugger grammar needs: letters,
 // digits, space, and the few symbols addresses and commands use ($ # . - ( )

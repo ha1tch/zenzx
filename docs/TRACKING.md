@@ -1,7 +1,7 @@
 # ZenZX — live register
 
-Version: 0.50.0
-Last reviewed: 2026-11-25
+Version: 0.51.1
+Last reviewed: 2026-11-28
 
 Open, actionable items only. Closed items move verbatim to
 `RESOLVED.md` (see `repoman register close`); a closed item still
@@ -76,7 +76,10 @@ Status legend: ✓ done · ◐ partial · ☐ not started · ✗ dropped.
 | T-96 | Platforms not built: windows/386 (headless builds, one test overflows a 32-bit int; no GUI) and the FreeBSD GUI (native build only) | ci | P4 | ☐ | — |
 | T-97 | Full screen has been seen only in a window on Linux with no window manager: not on Windows, macOS or under a window manager | windows | P3 | ◐ | — |
 | T-98 | The Windows launchers of the examples and the Python helper have never been run on Windows; the documents job (manual PDF, examples zip) has not run on GitHub | packaging | P2 | ◐ | — |
-| T-108 | ZenZX needs zenui v0.4.0 published: it builds only through a local go.work until then | release | P1 | ☐ | — |
+| T-111 | G-28's test no longer opens the File menu (hover at a fixed x, from before the toolbar button) | ci | P3 | ☐ | — |
+| T-112 | Remote debugging: a DZRP transport over pkg/debug and pkg/debugcmd, so that DeZog attaches from VS Code | embedding | P2 | ☐ | — |
+| T-114 | A debugger session file: views with their symbol source, the symbol table, and a restore that says what moved | embedding | P3 | ☐ | — |
+| T-115 | Lockstep: two machines stepped together and stopped at the first instruction where they differ (docs/proposals/lockstep.md) | embedding | P3 | ☐ | — |
 
 ## timing
 
@@ -192,6 +195,15 @@ Theme: ci · Priority: P4 · Status: ☐
 - **What does not:** (1) `pkg/romimage/romimage_test.go:97` uses `1 << 40` as an `int`, which overflows on a 32-bit `int`; the package's tests do not compile there. (2) The windows/386 GUI: `github.com/jupiterrider/ffi` v0.7.0, which raylib-go's cgo-free layer uses, has files for windows/amd64 and windows/arm64 only, so every file is excluded. (3) The FreeBSD GUI cannot be cross-built from Linux: purego's `fakecgo` for FreeBSD and oto's audio need cgo there. It would be a native build on FreeBSD (a virtual machine in CI, or by hand) with the raylib, X11 and audio libraries; untried, and there is no FreeBSD machine here to start it on.
 - **Fix:** for 32-bit Windows headless: make that test's size an `int64`, add windows/386 to the headless build matrix of `release.yml` and `ci.yml`, and run the headless tests as 386 once in CI. The 32-bit GUI and the FreeBSD GUI are separate decisions, each needing a different binding or a native build.
 - **Done when:** the headless program for windows/386 is built and attached by the release and its tests pass as 32-bit code, or the tech team decides not to ship it and this item is dropped; the same decision is recorded for the FreeBSD GUI.
+
+### T-111. G-28's test no longer opens the File menu (hover at a fixed x, from before the toolbar button)
+
+Theme: ci · Priority: P3 · Status: ☐
+
+- **Trigger:** 2026-11-28, running every window test (`ZENZX_GL_TESTS=1 go test -run TestGL .`, Xvfb with software OpenGL) after the debugger's changes. `TestGLPopupMenuHasADropShadowAndTheBarHasNone` (dormant guard G-28, popupshadow_gl_test.go) fails with "the File menu did not open", and fails the same on an untouched checkout of the commit before those changes (093ee3c), so they are not its cause.
+- **What it does now:** the test opens the File menu by hovering the bar at x=20 (`b.widget.Update(zenui.Input{MouseX: 20, ...})`). The log line it prints is `state 2 progress 1 strip 32 barY 0 items 5`: the bar is shown and File has its rows, and no menu opens.
+- **Likely cause, not confirmed:** the toolbar button at the left end of the bar (Unreleased, zenui 0.4.0's `SetInsets` and `SetLabelsOffset`) moved the labels to the right, so x=20 is over the button and no longer over File. G-28's last-exercised date is from before the toolbar.
+- **What is missing:** the test hovering File where the bar draws it (asked of the bar or the widget, not a fixed x), the test passing under Xvfb, and G-28's last-exercised record brought up to date. If the menu does not open even over the label, that is a defect in the bar and not in the test, and is to be said here.
 
 ## graphics
 
@@ -654,6 +666,42 @@ Scope: the program is the ZenZX it was exported from with the machine appended a
 
 Done when: a program exported on Windows, and one on Linux seen on a real screen, has been started by double-click on that system, its window showed the machine as it was exported and running, and what ran, where and when is recorded here (macOS is recorded above).
 
+### T-112. Remote debugging: a DZRP transport over pkg/debug and pkg/debugcmd, so that DeZog attaches from VS Code
+
+Theme: embedding · Priority: P2 · Status: ☐
+
+- **Trigger:** 2026-11-28. A tester asked, in reply to the 0.50.0 announcement, whether ZenZX supports a remote debugging protocol. It does not: the debugger is reachable from the HUD and from the standalone CLI only.
+- **What exists:** `pkg/debug` (the engine: registers, memory, breakpoints, watchpoints, step, run, run-to, typed stop reasons, disassembly) and `pkg/debugcmd` (one grammar and one `Exec` for every surface). Nothing listens on the network in front of them. `link.go` is not this: it is a channel between a program on the machine and a program on the host, and has nothing to do with the debugger.
+- **Direction, decided:** a transport that speaks DZRP, the protocol of DeZog (the VS Code extension Spectrum developers use), as a third surface over `pkg/debug` and `pkg/debugcmd`, so that DeZog attaches to a running ZenZX. Extended to **DZENRP**, a strict DZRP superset adding introspection and machine selection (see "Several machines" below). Not the GDB remote protocol, not DAP (DeZog is the DAP front end already), and not built on `link.go`.
+- **What is known of the others:** CSpect has no protocol of its own (DeZog reaches it through a plugin of DeZog's that speaks DZRP); FUSE has none. ZEsarUX has ZRCP -- read from its source 2026-11-28 (`src/zrcp/remote.c`, cloned for review): text over a telnet socket, a `name> ` prompt, responses as text lines, some commands that stream forever. It is richer than DZRP in two ways worth stealing the ideas of -- it has command discovery (`help`, `help [command]`, from a `{name, alias, args, help}` table of ~129 commands) and deep introspection of the one machine (`get-cpu-core-name`, `get-cpu-frequency`, `get-memory-pages`, `get-memory-zones`, `get-io-ports`, `get-os`, `get-registers`) -- which is exactly the capability-discovery gap DZRP's own issue #188 is about. But it is no better as engineering (one 7169-line file, a flat 133-branch `else if (!strcmp(...))` dispatch) and DeZog's own notes say not to derive a new remote from the ZEsarUX one. Crucially it does **not** solve several-hot-machines either: `get-machines` lists the *models* it can emulate and `set-machine` switches which model the single instance runs -- ZEsarUX runs one machine at a time, so ZRCP never needed instance selection and has none.
+- **What is missing:** DZRP's wire format read from DeZog's source and its specification (the framing, the command numbers, the replies), since only its architecture has been read so far; a design note under docs/proposals/ mapping each DZRP command to the engine and naming what the engine lacks; then the listener and its flag. Known gap already: a machine reset is "handled by the surface, not the engine" (`pkg/debugcmd/exec.go`), and a remote surface needs one.
+- **Several machines -- decided 2026-11-28 (DZENRP):** with `-multi`, more than one machine runs at once, and DZRP assumes a single target with no way for a client to pick one. Decision: speak DZRP as a strict superset and call the extension **DZENRP** -- the DZRP commands byte-for-byte unchanged, plus introspection (capability/machine-info queries, in the spirit of ZEsarUX's `get-*` and issue #188) and machine selection (list the hot machines, select one for the commands that follow). A DZENRP-aware client gets every machine over one socket. A stock DeZog client, which speaks only DZRP, still works with no plugin and no change: it opens **one socket per machine** (a listener per running machine, e.g. 11000, 11001, ...) and is configured to connect to each separately. To make that the easiest possible path, ZenZX **copies the launch.json configuration to the clipboard** (per machine, or a compound for all) so the user pastes it rather than hand-editing ports -- server-side only, nothing of ours runs in VS Code. No companion VS Code extension and no client-side plugin written by us (an explicit scope line): the client side either already speaks DZENRP or uses stock DZRP with the copied config. The shared core (T-113) already keys everything on the machine -- one `debug.Symbols` and one engine per machine -- so the transport binds a client session to one machine's engine whichever path the client takes; this stays a transport-layer concern, not an engine one. The DZENRP command set (the exact introspection and selection commands, their numbers, and the machine-list/select shape) is specified in the design note when this is built.
+- **Done when:** DeZog attaches to ZenZX from VS Code, and reads registers and memory, sets a breakpoint, steps and continues, on a 48K at least; the transport has tests that speak the protocol to it without DeZog; the manual says how to connect.
+- **Status 2026-11-29 (build 4):** run against DeZog 3.7.4 for real and the happy path of `docs/proposals/dezog-server.md` section 1 works end to end: a breakpoint on a source line stops the machine, DeZog shows the line, the registers and the Call Stack, and Continue repeats it. That took, in order: the NTF_PAUSE bank byte (DeZog matches a stop by long address; the bank was 0), GET_REGISTERS' slot section as bytes (it was words) with the 48K's RAM as bank 1, the sequence number echoed whole (its low four bits had DeZog hang on the sixteenth command), conditional breakpoints accepted and INIT clearing the table, the four loader commands for `load:` (WRITE_BANK, SET_SLOT, SET_BORDER, INTERRUPT_ON_OFF) proven against a real `.sna`, the register facade's missing AF pair, `-dzrp-config` printing the workflow keys, and `-dzrp-break` in the GUI loop. Open: the manual's "Connect from VS Code" page; stage 5's recordings (stepping, Restart, `load` through DeZog, a 128K); stage 6's reconciliation of dzenrp.md (section 7 of the new note lists what it got wrong); the upstream remote type. Symbol parity is done on the zenas/zendis side (`--sld`, sjasmplus SLD v1, compared field for field).
+
+### T-115. Lockstep: two machines stepped together and stopped at the first instruction where they differ (docs/proposals/lockstep.md)
+
+Theme: embedding · Priority: P3 · Status: ☐
+
+**Trigger:** the workflow after the DeZog happy path (T-112): the same program on two machines in one ZenZX -- two models, two ROMs, two builds of the program, or two revisions of the emulator -- and the exact instruction where their behaviour parts. Today each machine is debugged on its own and the comparison is by eye.
+
+**Design:** docs/proposals/lockstep.md. The two machines are stepped one instruction each in turn under the frame loop (the debug engine's Step), compared before each instruction on a chosen set (PC, the registers, named memory ranges, the instruction's port writes, cycles; R and the full 64K off by default), and both stopped at the first difference, reported to each machine's DZRP session as a stop with reason 255 and the difference as its text, and to the HUD with the compared variables of both machines side by side in the Watches window. Synchronised first from a common point (`lockstep from main`) or a snapshot loaded into both.
+
+**Done when:** `lockstep on|off|from LABEL|compare SET` in the HUD and over DZENRP (command 56); a test with two 48Ks differing in one ROM byte stops on the instruction that reads it, in both DeZog sessions; the Watches window shows A and B as two groups of the same names.
+
+---
+
+### T-114. A debugger session file: views with their symbol source, the symbol table, and a restore that says what moved
+
+Theme: embedding · Priority: P3 · Status: ☐
+
+- **Trigger:** 2026-11-28, with T-113: "if we save the watches we also have to save the symbols we had when the watches were created."
+- **What exists:** nothing. ZenZX saves machine state (snapshots, the Next boot cache) and preferences, not debugger state; views and stops last until the program closes. T-113 gives each view its source (`View.Symbol`) and the machine one `debug.Symbols`, which is what a session has to carry.
+- **What is missing:** the file (contents per the design note's section 5: every view with name, source, address, type, group and condition; the symbol table's entries and the files it was read from, in order; the breakpoints and watchpoints, since a session without them is half a session); the verb and menu item that write and read it (`session-save FILE` / `session FILE` in the debugger, and under File); the restore's report, three counts: views restored, views that followed their symbol to a new address, views whose symbol the table no longer has and that keep their saved address. Format: the same JSON shape as the preferences file, designed as a self-contained per-machine block so a `-multi` Project snapshot can embed one per machine (see the multi-snapshot note below). The single-machine file is restored into whatever machine is running; a Project restore binds each block to its machine.
+- **A multi-snapshot carries the debug session too (raised 2026-11-28):** a `-multi` snapshot (the "Project": the N machines plus their `-multi` config -- models, links/ports, layout, autoruns, SD cards) should also carry each machine's debug configuration and status, so restoring the Project restores the whole debugging session -- every machine's breakpoints, watchpoints, views (with their symbol source) and stop conditions, and its loaded symbol table -- not just the machine state. A developer reopens a Project and resumes exactly where they left off, with the same breakpoints armed and the same variables watched. This is the single-machine session file of this item generalised to the ensemble: the per-machine session is the N=1 case, and the Project snapshot embeds one such session block per machine beside each machine's state. The single-machine file (above) is built first; the Project-level embedding follows it, and is noted here so the session-file format is designed from the start to be the per-machine block a Project can hold many of, not a shape that has to be reworked for -multi later.
+  - **Restoring the status re-opens the listeners (raised 2026-11-28):** a machine's debug status includes the socket it was listening on, so a Project restore re-opens each machine's DZRP/DZENRP listener on the port it had (T-112), not just the breakpoints and views. A developer reopens a Project and a DeZog/DZENRP client reconnects to the restored session without re-running `-listen` by hand. So the per-machine session block records the listen port (and whether listening was on), and the restore binds it back the way the original run did; the clipboard launch.json help (T-112) is written from those same ports, so a restored Project's connection config is still one paste away. A port that is no longer free at restore is reported, not silently moved, the same way a moved symbol is.
+- **Done when:** a session saved with four views in two groups, a stop and a breakpoint, against a symbol file, is restored into a fresh run of the same model with the same names, groups, types and conditions, and restored again after a `sym` of a rebuilt program reports the moved views by count; both under test without a window; `docs/gui.md` says how.
+
 ---
 
 ## formats
@@ -800,16 +848,3 @@ Order: `.deb` first (no signing, cheapest to check), then `.msi`, then `.dmg`. N
 Done when: each installer is built in the release workflow, installed and removed in a check job on its own system, attached to the release and linked from the page, and the manual says how to install each; what ran where is recorded here.
 
 
-## release
-
-### T-108. ZenZX needs zenui v0.4.0 published: it builds only through a local go.work until then
-
-Theme: release · Priority: P1 · Status: ☐
-
-- **Trigger:** 2026-11-27, adopting zenui 0.4.0 for T-104, T-106 and T-107.
-- **What it does now:** `go.mod` requires `github.com/ha1tch/zenui v0.4.0`, which is not tagged or published yet (zenui's release is waiting on its provenance gate, zenui T-09 to T-11 are closed in 0.4.0). The tree builds and passes its suites only through a local `go.work` (`use .`, `replace github.com/ha1tch/zenui v0.4.0 => ../zenui`), which the archive leaves out. `go.sum` has no entry for v0.4.0.
-- **What is missing:** zenui v0.4.0 released and pushed; `go mod tidy` for the `go.sum` lines; the `go.work` removed; the headless and GUI suites, `check_gofmt.sh` and `repoman gomod check` run again from the published module.
-- **Done when:** with no `go.work`, `go build`, `go vet` and both suites pass against the published v0.4.0, and `go.sum` is committed with it.
-
-
----

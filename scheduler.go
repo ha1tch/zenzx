@@ -27,6 +27,9 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/ha1tch/zenzx/pkg/debug"
+	"github.com/ha1tch/zenzx/pkg/debugcmd"
 )
 
 // actionHandler executes one action against the emulator. It returns an error
@@ -81,15 +84,23 @@ type Scheduler struct {
 	waitAttrLine     int
 	waitAttrDesc     string
 
-	// wait-mem blocking state, active while waitMemActive is true.
+	// wait-mem blocking state, active while waitMemActive is true. The condition is a debug
+	// View (the variable, by type) and a debug Condition (the comparison and its edge state),
+	// the same core the HUD debugger uses; the scheduler holds the pair for one wait-mem rather
+	// than keeping a lasting view (debugcore.md).
 	waitMemActive  bool
-	waitMemAddr    uint16
-	waitMemOp      string
-	waitMemValue   uint16
+	waitMemView    debug.View
+	waitMemCond    debug.Condition
 	waitMemElapsed int
 	waitMemTimeout int
 	waitMemLine    int
 	waitMemDesc    string
+
+	// wait-stop blocking state (scriptdebug.go): until the engine's gate holds the machine.
+	waitStopActive  bool
+	waitStopElapsed int
+	waitStopTimeout int
+	waitStopLine    int
 
 	// wait-tape-done blocking state, active while waitTapeDoneActive is
 	// true. Blocks until the currently-loaded tape genuinely finishes --
@@ -102,10 +113,6 @@ type Scheduler struct {
 	waitTapeDoneElapsed int
 	waitTapeDoneTimeout int
 	waitTapeDoneLine    int
-
-	// symtab holds the symbol table loaded by the sym verb, or nil if none
-	// has run yet. wait-mem/expect-mem resolve names against it.
-	symtab SymbolTable
 
 	handlers map[string]actionHandler
 }
@@ -129,6 +136,8 @@ func NewScheduler(script *Script, cfg ScheduleConfig) *Scheduler {
 		"sym":           (*Scheduler).doSym,
 		"expect-mem":    (*Scheduler).doExpectMem,
 		"dump-mem":      (*Scheduler).doDumpMem,
+		"debug":         (*Scheduler).doDebug,
+		"resume":        (*Scheduler).doResume,
 		// Keyboard injection.
 		"type":    (*Scheduler).doType,
 		"key":     (*Scheduler).doKey,
@@ -142,6 +151,9 @@ func NewScheduler(script *Script, cfg ScheduleConfig) *Scheduler {
 // checks this to break early; the GUI loop may ignore it or use it to close.
 func (s *Scheduler) QuitRequested() bool { return s.quit }
 
+// WaitingForStop says the script is at a wait-stop: the stop it waits for is its to report.
+func (s *Scheduler) WaitingForStop() bool { return s.waitStopActive }
+
 // BlockingOnRealMemory reports whether a barrier that reads real screen or
 // memory content (wait-boot, wait-screen, wait-attr, wait-mem) is
 // currently active. Turbo mode (turbo.go) checks this to stay inactive
@@ -149,7 +161,7 @@ func (s *Scheduler) QuitRequested() bool { return s.quit }
 // progress being written to Turbo mode's own flat, unsynced scratch
 // memory instead of the real SpectrumMemory/screen it actually reads.
 func (s *Scheduler) BlockingOnRealMemory() bool {
-	return s.waiting != nil || s.waitScreenActive || s.waitAttrActive || s.waitMemActive
+	return s.waiting != nil || s.waitScreenActive || s.waitAttrActive || s.waitMemActive || s.waitStopActive
 }
 
 // heldKeys is the set of keys held down by press actions.
@@ -312,16 +324,16 @@ func (s *Scheduler) Tick(zx *ZenZX) {
 	// wait-screen/wait-attr.
 	if !s.waitMemActive && s.next < len(s.script.Actions) && s.script.Actions[s.next].Verb == "wait-mem" {
 		a := s.script.Actions[s.next]
-		if err := s.beginWaitMem(a); err != nil {
+		if err := s.beginWaitMem(zx, a); err != nil {
 			s.warnf("line %d: wait-mem: %v", a.Line, err)
 			s.next++
 		}
 	}
 	if s.waitMemActive {
-		got := uint16(zx.memory.Read(s.waitMemAddr))
-		if memCompare(got, s.waitMemOp, s.waitMemValue) {
-			s.logf("script: wait-mem matched %s (got %d) at frame %d; rebasing timeline",
-				s.waitMemDesc, got, s.frame)
+		read := zx.Debug().ReadMem
+		if s.waitMemCond.Fired(s.waitMemView, read) {
+			s.logf("script: wait-mem matched %s (value %s) at frame %d; rebasing timeline",
+				s.waitMemDesc, s.waitMemView.Format(read), s.frame)
 			s.waitMemActive = false
 			s.rebase = s.frame
 			s.next++
@@ -331,8 +343,8 @@ func (s *Scheduler) Tick(zx *ZenZX) {
 		s.waitMemElapsed++
 		if s.waitMemElapsed >= s.waitMemTimeout {
 			s.expectFailures++
-			s.warnf("line %d: wait-mem TIMED OUT after %d frames waiting for %s (got %d)",
-				s.waitMemLine, s.waitMemTimeout, s.waitMemDesc, got)
+			s.warnf("line %d: wait-mem TIMED OUT after %d frames waiting for %s (value %s)",
+				s.waitMemLine, s.waitMemTimeout, s.waitMemDesc, s.waitMemView.Format(read))
 			s.waitMemActive = false
 			s.rebase = s.frame
 			s.next++
@@ -359,6 +371,39 @@ func (s *Scheduler) Tick(zx *ZenZX) {
 			s.next++
 		}
 	}
+	// Handle a blocking wait-stop at the head of the queue: pause until a breakpoint, a watch
+	// or a stop condition armed through `debug` holds the machine, or the timeout elapses.
+	if !s.waitStopActive && s.next < len(s.script.Actions) && s.script.Actions[s.next].Verb == "wait-stop" {
+		a := s.script.Actions[s.next]
+		if err := s.beginWaitStop(a); err != nil {
+			s.warnf("line %d: wait-stop: %v", a.Line, err)
+			s.next++
+		}
+	}
+	if s.waitStopActive {
+		if r, ok := zx.TakeDebugStop(); ok {
+			sayf("script: stopped: %s at frame %d\n", debug.StopString(r), s.frame)
+			sayf("%s\n", debugcmd.RenderRegs(zx.Engine().Regs()))
+			s.waitStopActive = false
+			s.rebase = s.frame
+			s.next++
+			s.frame++
+			return
+		}
+		s.waitStopElapsed++
+		if s.waitStopElapsed >= s.waitStopTimeout {
+			s.expectFailures++
+			s.warnf("line %d: wait-stop TIMED OUT after %d frames", s.waitStopLine, s.waitStopTimeout)
+			s.waitStopActive = false
+			s.rebase = s.frame
+			s.next++
+			s.frame++
+			return
+		}
+		s.frame++
+		return
+	}
+
 	if s.waitTapeDoneActive {
 		done := zx.tape == nil || zx.tape.st == nil || !zx.tape.st.Playing
 		if done {
@@ -829,74 +874,84 @@ func (s *Scheduler) beginWaitAttr(a Action) error {
 	return nil
 }
 
-// doSym loads a symbol table from a pasmo/zenas .sym file, for wait-mem and
-// expect-mem to resolve names against. Usage: sym <path>. Loading a second
-// file replaces the table entirely (not merged).
-func (s *Scheduler) doSym(_ *ZenZX, a Action) error {
+// doSym reads a symbol file into the machine's shared table (the same table the HUD debugger
+// and zendbg use), for wait-mem and expect-mem to resolve names against. Usage: sym <path> adds
+// a file; sym - forgets the table. The format is found from the file itself (zenas, pasmo, a
+// CSpect map, sjasmplus, z88dk). To reload a rebuilt program, sym - then sym <path>.
+func (s *Scheduler) doSym(zx *ZenZX, a Action) error {
 	if len(a.Args) < 1 {
-		return fmt.Errorf("usage: sym <path>")
+		return fmt.Errorf("usage: sym <path>, or sym - to forget")
 	}
-	tab, err := LoadSymbolTable(a.Args[0])
+	if a.Args[0] == "-" {
+		zx.Symbols().Forget()
+		s.logf("script: frame %d -> sym - (symbols forgotten)", s.frame)
+		return nil
+	}
+	f, err := os.Open(a.Args[0])
 	if err != nil {
 		return err
 	}
-	s.symtab = tab
-	s.logf("script: frame %d -> sym %s (%d symbols)", s.frame, a.Args[0], len(tab))
+	defer f.Close()
+	n, err := zx.Symbols().AddFile(f)
+	if err != nil {
+		return err
+	}
+	s.logf("script: frame %d -> sym %s (%d symbols; %d in all)", s.frame, a.Args[0], n, zx.Symbols().Len())
 	return nil
 }
 
-// memCompare evaluates "got <op> want" for wait-mem/expect-mem. Supported
-// operators: = != < > <= >=.
-func memCompare(got uint16, op string, want uint16) bool {
-	switch op {
-	case "=", "==":
-		return got == want
-	case "!=":
-		return got != want
-	case "<":
-		return got < want
-	case ">":
-		return got > want
-	case "<=":
-		return got <= want
-	case ">=":
-		return got >= want
+// memCondition reads the shared wait-mem/expect-mem condition "NAME [TYPE...] OP VALUE" (or
+// "NAME [TYPE...] changes"): the name through the machine's symbols (debug.ResolveOperand), any
+// type words through debug.ParseViewType (none means a decimal byte, as it always did), the
+// operator through debug.ParseStopOp, and the value through the view's own base. It returns the
+// view and the armed condition, plus a human description for the log. This is the one condition
+// grammar the HUD's stop command and zenscript now share.
+func (s *Scheduler) memCondition(zx *ZenZX, args []string) (debug.View, debug.Condition, string, error) {
+	if len(args) < 2 {
+		return debug.View{}, debug.Condition{}, "", fmt.Errorf("usage: <symbol|addr> [type] <op> <value>")
 	}
-	return false
-}
-
-// validMemOps lists the operators memCompare accepts, for error messages.
-var validMemOps = []string{"=", "!=", "<", ">", "<=", ">="}
-
-// parseMemCondition parses the shared "<symbol|addr> <op> <value>" shape used
-// by both wait-mem and expect-mem, resolving the symbol/address against the
-// scheduler's current table (which may be nil -- Resolve falls back to a
-// literal address in that case).
-func (s *Scheduler) parseMemCondition(args []string) (addr uint16, op string, value uint16, desc string, err error) {
-	if len(args) < 3 {
-		return 0, "", 0, "", fmt.Errorf("usage: <symbol|addr> <op> <value>")
-	}
-	addr, err = s.symtab.Resolve(args[0])
-	if err != nil {
-		return 0, "", 0, "", err
-	}
-	op = args[1]
-	valid := false
-	for _, o := range validMemOps {
-		if op == o {
-			valid = true
+	// Find the operator: the first word from position 1 that is one.
+	at, op := -1, debug.StopNever
+	for i := 1; i < len(args); i++ {
+		if o, ok := debug.ParseStopOp(args[i]); ok {
+			at, op = i, o
 			break
 		}
 	}
-	if !valid {
-		return 0, "", 0, "", fmt.Errorf("unknown operator %q (want one of %v)", op, validMemOps)
+	if at < 0 {
+		return debug.View{}, debug.Condition{}, "", fmt.Errorf("want an operator (== != < > <= >= or changes)")
 	}
-	v, err := ParseAddr(args[2])
+	addr, err := debug.ResolveOperand(zx.Symbols(), args[0])
 	if err != nil {
-		return 0, "", 0, "", fmt.Errorf("invalid value %q: %v", args[2], err)
+		return debug.View{}, debug.Condition{}, "", err
 	}
-	desc = fmt.Sprintf("%s (0x%04X) %s %d", args[0], addr, op, v)
-	return addr, op, v, desc, nil
+	v := debug.View{Addr: addr, Name: args[0], Len: debug.DefaultViewLen}
+	if leftover, perr := debug.ParseViewType(args[1:at], &v); perr != nil {
+		return debug.View{}, debug.Condition{}, "", perr
+	} else if len(leftover) > 0 {
+		return debug.View{}, debug.Condition{}, "", fmt.Errorf("%q is not a type", leftover[0])
+	}
+	value := args[at+1:]
+	cond := debug.StopCond{Op: op}
+	switch {
+	case op == debug.StopChanges:
+		if len(value) > 0 {
+			return debug.View{}, debug.Condition{}, "", fmt.Errorf("changes takes no value")
+		}
+	case v.IsText():
+		if op != debug.StopEq && op != debug.StopNe {
+			return debug.View{}, debug.Condition{}, "", fmt.Errorf("text is compared with == or !=, or changes")
+		}
+		cond.Text = strings.Trim(strings.Join(value, " "), `"`)
+	case len(value) != 1:
+		return debug.View{}, debug.Condition{}, "", fmt.Errorf("%q is not one number", strings.Join(value, " "))
+	default:
+		if cond.Value, err = v.ParseNumber(value[0]); err != nil {
+			return debug.View{}, debug.Condition{}, "", err
+		}
+	}
+	desc := fmt.Sprintf("%s (0x%04X) %s", args[0], addr, (debug.View{Addr: addr, Kind: v.Kind, Base: v.Base, Len: v.Len, Stop: debug.Condition{Cond: cond}}).StopString())
+	return v, debug.Condition{Cond: cond}, desc, nil
 }
 
 // defaultWaitMemTimeout mirrors defaultWaitScreenTimeout: 5s at 50fps.
@@ -930,7 +985,7 @@ func (s *Scheduler) beginWaitTapeDone(a Action) error {
 	return nil
 }
 
-func (s *Scheduler) beginWaitMem(a Action) error {
+func (s *Scheduler) beginWaitMem(zx *ZenZX, a Action) error {
 	args := a.Args
 	timeout := defaultWaitMemTimeout
 	if len(args) > 0 {
@@ -944,15 +999,16 @@ func (s *Scheduler) beginWaitMem(a Action) error {
 			args = args[:len(args)-1]
 		}
 	}
-	addr, op, value, desc, err := s.parseMemCondition(args)
+	view, cond, desc, err := s.memCondition(zx, args)
 	if err != nil {
-		return fmt.Errorf("usage: wait-mem <symbol|addr> <op> <value> [timeout=<frames>]: %v", err)
+		return fmt.Errorf("usage: wait-mem <symbol|addr> [type] <op> <value> [timeout=<frames>]: %v", err)
 	}
+	read := zx.Debug().ReadMem
+	cond.Seed(view, read) // baseline, so a condition already true at the start waits to come true anew
 
 	s.waitMemActive = true
-	s.waitMemAddr = addr
-	s.waitMemOp = op
-	s.waitMemValue = value
+	s.waitMemView = view
+	s.waitMemCond = cond
 	s.waitMemElapsed = 0
 	s.waitMemTimeout = timeout
 	s.waitMemLine = a.Line
@@ -962,20 +1018,23 @@ func (s *Scheduler) beginWaitMem(a Action) error {
 }
 
 // doExpectMem asserts a memory condition at this instant, without blocking.
-// Usage: expect-mem <symbol|addr> <op> <value>. A failure is logged and
+// Usage: expect-mem <symbol|addr> [type] <op> <value>. A failure is logged and
 // counted (see ExpectFailures) but does not abort the run -- same contract
-// as expect-screen.
+// as expect-screen. changes is not meaningful at an instant, so it is refused.
 func (s *Scheduler) doExpectMem(zx *ZenZX, a Action) error {
-	addr, op, value, desc, err := s.parseMemCondition(a.Args)
+	view, cond, desc, err := s.memCondition(zx, a.Args)
 	if err != nil {
-		return fmt.Errorf("usage: expect-mem <symbol|addr> <op> <value>: %v", err)
+		return fmt.Errorf("usage: expect-mem <symbol|addr> [type] <op> <value>: %v", err)
 	}
-	got := uint16(zx.memory.Read(addr))
-	if memCompare(got, op, value) {
-		s.logf("script: frame %d -> expect-mem %s: PASS (got %d)", s.frame, desc, got)
+	read := zx.Debug().ReadMem
+	if cond.Cond.Op == debug.StopChanges {
+		return fmt.Errorf("expect-mem: changes is for wait-mem, not an instant assertion")
+	}
+	if cond.Holds(view, read) {
+		s.logf("script: frame %d -> expect-mem %s: PASS (value %s)", s.frame, desc, view.Format(read))
 	} else {
 		s.expectFailures++
-		s.warnf("frame %d: expect-mem %s FAILED (got %d)", s.frame, desc, got)
+		s.warnf("frame %d: expect-mem %s FAILED (value %s)", s.frame, desc, view.Format(read))
 	}
 	return nil
 }
@@ -996,7 +1055,7 @@ func (s *Scheduler) doDumpMem(zx *ZenZX, a Action) error {
 	if len(a.Args) != 3 {
 		return fmt.Errorf("usage: dump-mem <symbol|addr> <size> <label>")
 	}
-	addr, err := s.symtab.Resolve(a.Args[0])
+	addr, err := debug.ResolveOperand(zx.Symbols(), a.Args[0])
 	if err != nil {
 		return err
 	}

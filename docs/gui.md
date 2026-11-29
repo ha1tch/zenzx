@@ -30,7 +30,7 @@ above and below it, half its own height and never under 4 pixels, so the strip i
 high at X1, 32 at X2 and 48 at X3; the Spectrum logo (the rainbow, in the Spectrum theme), its two buttons and the room
 reserved at the top of a window with a fixed bar all follow the strip's height. The
 dropdowns are not part of this: they stay at **Font zoom**. In a window too narrow for all the labels
-even at X1, the last ones, the ones that would run under the Help button, are not drawn, and the
+even at X1, the last ones, the ones that would run under the Help and Tools button, are not drawn, and the
 pointer does nothing over where they were.
 
 A dropdown that is in groups opens each group with a small heading, as Help and Storage do:
@@ -282,7 +282,7 @@ live one.
   never the bar strip, which always draws at X1 regardless). X2 is
   the default, matching the size dropdowns have always drawn at.
 
-The Help menu is opened by the button at the right end of the bar, a thin circle with three thin lines in it
+The Help and Tools menu is opened by the button at the right end of the bar, a thin circle with three thin lines in it
 (the "burger"). Like the toolbar button at the left end, it is drawn in the theme's text colour: a light
 edge at rest, a faint face under the pointer and a darker one while the menu is open, and the pointer is
 a hand over it. Click it directly, no hover needed; the menu is right-aligned to the button's right edge (moved a little
@@ -309,9 +309,76 @@ left where its submenu needs the room). It is in titled sections:
     (`https://ha1tch.github.io/zsp/projects/zenzx`) in the default
     browser.
 - **Tools**
-  - **Developer** ▸ **Debugger** -- opens the debugger (`Alt+D`) on the
-    front machine; in a window of several machines it hides the dock, which
-    the debugger cannot share the window with.
+  - **Developer** ▸ **Debugger** -- opens the debugger on the front
+    machine, and closes it when it is open, as `Alt+D` does (Option+D on a
+    Mac); typing `quit` in the debugger closes it too. In a window of
+    several machines it hides the dock, which the debugger cannot share the
+    window with. The debugger's text is in the font chosen in Preferences
+    when that is a monospaced one, and in Sinclair Narrow when it is not
+    (Tom Thumb is the one that is not). The three buttons at the top of its
+    panel are shortcuts for commands, and leave in the transcript what
+    typing them leaves: **Run** (`run`: until a breakpoint, a watch or
+    HALT), **Step into** (`step`: one instruction, so a CALL is followed
+    into the routine it calls) and **Reset** (`reset`: the
+    machine, as Machine > Reset); the status beside them names the one
+    under the pointer. The disassembly and the memory dumps are lightly
+    coloured, the room between its lines can be widened, and how long a
+    `run` goes on with nothing to stop it is set, in Preferences > Debugger.
+    A Spectrum Next's code is disassembled as Z80N, with the Next's extra
+    instructions (NEXTREG, MUL D,E and the rest), and every other model's
+    as Z80; a machine switched to another model is followed from the next
+    command on.
+
+    `sym FILE` reads a symbol file for the machine being debugged: a zenas
+    or pasmo `.sym`, a CSpect map, an sjasmplus `--sym` file or a z88dk
+    `.map`, the format found from the file itself (the reader is the one
+    zendis disassembles with). After it a name can be typed wherever a
+    command takes an address (`break main`, `mem score`, `run to loop`,
+    `set (lives) 3`), and a disassembly has a line `name:` before an
+    instruction that has a name and names in place of numbers where an
+    instruction jumps, calls, or reads and writes memory. A name comes
+    before a number: with a symbol called `face`, `break face` is the
+    symbol and `break $face` the address. `sym` alone counts the names,
+    more files add to them, and `sym -` forgets them. Each machine has its
+    own. A symbol file dropped on the window goes to the debugger, which
+    reads it and says what it read in its transcript; dropped with the
+    debugger closed, a toast says to open it first and try again. File >
+    Open reads one the same way either way, the debugger's transcript
+    saying what was read when it is open, a toast when it is not.
+  - **Developer** ▸ **Watches** -- shows the Watches window, or sends it
+    away (`Alt+W`, Option+W on a Mac): a small window that floats over the
+    picture with the variables being watched, their values read from the
+    machine every frame, whether the debugger is open or the machine is
+    running. Drag it by its title; the bar at its corner makes it small
+    (only the title) and the cross sends it away, the variables kept; the
+    wheel scrolls it when there are more than fit. The variables are in
+    groups, and a click on a group's heading folds and unfolds it. A click
+    on a variable's type opens a menu that changes it: a number of 8, 16
+    or 32 bits (low byte first) in decimal, hexadecimal, binary or BCD
+    (two digits a byte); or text that ends at a zero byte (ASCIIZ), that
+    has its length in its first byte (a Pascal string), or of a fixed
+    number of characters (a C array of char), one character more or fewer
+    at a time; and **Remove**. Variables are added in the debugger:
+    `view ADDR [TYPE] [as NAME] [in GROUP]`, where ADDR is an address or a
+    symbol's name and TYPE is `u8`, `u16` or `u32` with `dec`, `hex`,
+    `bin` or `bcd`, or `asciiz`, `pascal` or `char N` (for example
+    `view score u32 bcd in Player`, `view 5C78 u16 as frames`). Showing a
+    variable shows the window. The same command on a view there already
+    is changes what it mentions; `view` lists them with their values,
+    `view -NAME` removes one and `view -` all of them. `watch ADDR` is the
+    watchpoint, which stops a run when a byte changes anywhere; a view can
+    have its own stop condition instead, watching one variable for one
+    value or any change: `stop NAME OP VALUE` (OP is `==`, `!=`, `<`, `>`,
+    `<=`, `>=`, or the words `eq`, `ne`, `lt`, `gt`, `le`, `ge`) or
+    `stop NAME changes`. It stops `run` and `run to`, reopens the debugger
+    if it had been closed, and is said in the transcript and marked on the
+    variable's row in the Watches window; `stop` lists what is armed,
+    `stop NAME` clears one and `stop -` clears them all -- the same from a
+    variable's type menu in the window. The window snaps to the window's
+    own edges while dragged, within a few pixels, and can be dragged past
+    them too: it is let go wherever it is left, as long as enough of its
+    title stays on screen to see and take hold of again. The views are
+    each machine's own and last until the program is closed.
 
 ### File > Preferences...
 
@@ -343,13 +410,16 @@ in the group. The box goes when the pointer moves off, and after a click until i
 | Files dropped on a Next at its menu | **A plain drop** | What a tape, screen or snapshot dropped on a Next sitting at its NextZXOS menu or Browser is done with: **Ask**, **Copy to SD card** or **Load and run**. Ask by default |
 | Files dropped on a Next at its menu | **With Shift held** | The same, when Shift is down as the file is let go. Load and run by default |
 | Keyboard | **Escape** | What Escape does when no menu or window is open for it to close: **Disabled** (it never quits, and leaves the debugger open), **Closes windows only** (it also closes the debugger), **Asks before quitting** (a second press within a moment quits) or **Quits at once**. Disabled by default, including for a settings file from before the choice existed. `-escape` sets it for one run and is not saved; choosing a row ends its say |
+| Debugger | **Colours** | A little colour in the debugger's disassembly and memory dumps: the address dimmed, the machine code in one colour, and in an instruction the mnemonic, the registers and condition codes, and the numbers in one each; everything else stays in the text colour. **Mocha** (the default), **Macchiato** and **Frappe** are the three dark flavours of the [Catppuccin](https://catppuccin.com) palette; **Off** leaves the transcript in one colour. Latte, the palette's light flavour, is not offered: the debugger's panel is dark in every theme |
+| Debugger | **Line spacing** | Room added between the lines of the debugger's transcript, in pixels: a number with a button either side to step it down and up, from 0 (the default: the lines as the font is drawn) to 10 |
+| Debugger | **Run budget** | The most instructions, in millions, that the debugger's `run` (and its Run button) executes before it stops by itself, when no breakpoint, watch or HALT stops it first: from 1 to 100, 20 by default, stepped by one or by ten. A run that ends at its budget says so, and `run` again carries on |
 
 Border and the FPS counter are deliberately not here: they are session
 diagnostics, kept in the View menu, and (as the settings file's own rule says) not
 saved. Sound is a command-line choice (`-no-audio`) and is not in the window.
 
 The bar shows one thing at a time: a window or dialog has the frame to
-itself, and opening the Help menu closes any dropdown that was open. That
+itself, and opening the Help and Tools menu closes any dropdown that was open. That
 rule is kept in one place, applied every frame, and not left to each way of
 opening a menu to remember. Likewise each menu is written once, as a table
 of rows that carries each row's label, state and action, and the items the
@@ -415,7 +485,14 @@ Shift drop do on a Next at its menu (`"drop"`, `"dropShift"`: `"ask"`,
 (`"tapeDeck"`: `"off"`, `"top"` or `"bottom"`; absent it is `"top"`) and its cassette's size (`"tapeCassette"`:
 `"small"`, `"big"` or `"hidden"`; absent it is `"big"`) and what the Escape key does (`"escape"`: `"off"`,
 `"close"`, `"query"` or `"on"`; absent it is `"off"`) and where the Microdigital language switch stands
-(`"microdigital"`: `"spanish"` or `"portuguese"`; absent it is `"spanish"`) are saved to
+(`"microdigital"`: `"spanish"` or `"portuguese"`; absent it is `"spanish"`) and the debugger's colours
+(`"debuggerColours"`: `"off"`, `"mocha"`, `"macchiato"` or `"frappe"`; absent it is `"mocha"`), the room between
+its lines (`"debuggerLineGap"`: 0 to 10 pixels; absent it is 0), its run budget (`"debuggerRunBudget"`: 1 to
+100, in millions of instructions; absent it is 20) and the command Developer > Open in VS Code... runs
+(`"vscodeCommand"`: `code` when absent; a path, or a command with its own flags for a VS Code instance that is
+not the one on the PATH, such as `code --user-data-dir ~/vscode-zx --extensions-dir ~/vscode-zx/ext`, a quoted
+part staying one word; `-vscode` sets it for one run without saving it; it has no row in the Preferences window
+yet, so it is set in the file) are saved to
 `settings.json` (`pkg/settingsconfig`, same
 embedded-default-with-disk-override pattern, also queryfy-validated)
 every time one of them changes via a menu, so the next launch resumes

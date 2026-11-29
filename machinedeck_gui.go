@@ -97,12 +97,21 @@ type machineDeck struct {
 	// stopAnimation, when set, is the Preference for the animation that plays as a machine is
 	// stopped (stomp_gui.go): off, the machine goes at once.
 	stopAnimation func() bool
+	// held, when set, says a machine is held still for a remote debugger (-dzrp-break): the
+	// frame loop must not advance it, the DZRP session drives it. Unset, no machine is held.
+	held func(*ZenZX) bool
 
 	// focusFollow, when set, moves the front (and so the keyboard) to the
 	// machine whose player beacon is set -- for an example whose program
 	// writes playerBeaconAddr. Off by default: an ordinary multi-machine
 	// session has no such convention.
 	focusFollow bool
+
+	// onMachineGone, when set, is called with a machine just before the deck tears it down (remove
+	// or makeIdle), so a debugger attached to it is closed first: a DZRP session acting on a
+	// machine that is going away would be left in an undefined state. Set by the host where the
+	// listeners and the HUD are known.
+	onMachineGone func(*ZenZX)
 
 	dm  *DisplayManager
 	dev AudioDevice
@@ -280,6 +289,9 @@ func (d *machineDeck) remove(i int) {
 		d.flip(next)
 	}
 	m := d.machines[i]
+	if d.onMachineGone != nil {
+		d.onMachineGone(m.zx) // close any debugger attached to it before it is torn down
+	}
 	saveDiskOnClose(m.zx)
 	m.zx.detachNextBootChain()
 	if m.thumbW != 0 {
@@ -350,11 +362,15 @@ func (d *machineDeck) followPlayerFocus() {
 	}
 }
 
+// isHeld reports whether a remote debugger holds the machine still (the held hook).
+func (d *machineDeck) isHeld(zx *ZenZX) bool { return d.held != nil && d.held(zx) }
+
 // runBehind runs a frame of every machine but the front one, which the
-// program's loop runs itself, and lets their disks commit as its does.
+// program's loop runs itself, and lets their disks commit as its does. A
+// machine held for a remote debugger is left where it is.
 func (d *machineDeck) runBehind(frameNo, debounceFrames int) {
 	for i, m := range d.machines {
-		if i != d.front {
+		if i != d.front && !d.isHeld(m.zx) { // a gate-held machine stops itself: RunFrame runs nothing
 			// The turbo-aware frame, as for the front machine: a tape loading
 			// in turbo mode goes on loading behind.
 			m.zx.RunTurboAwareFrame(false)
@@ -490,6 +506,16 @@ func (d *machineDeck) startRename(i int, l dockLayout, textW func(string) int) {
 
 // frontModel and setFrontModel are the front machine's model as the dock
 // labels it; the Machine menu changes it.
+// modelOf names a machine's model; "" for one not in the deck.
+func (d *machineDeck) modelOf(zx *ZenZX) string {
+	for _, m := range d.machines {
+		if m.zx == zx {
+			return m.model
+		}
+	}
+	return ""
+}
+
 func (d *machineDeck) frontModel() string {
 	if len(d.machines) == 0 {
 		return d.idleModel

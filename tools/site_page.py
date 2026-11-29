@@ -274,7 +274,7 @@ class Page:
 
     def manual_panel(self):
         """The manual on a panel of its own, between the download and every file: a person who wants the
-        manual should not have to look for it among the installers, and the program's Help menu points here."""
+        manual should not have to look for it among the installers, and the program's Help and Tools menu points here."""
         man = self.extra("-manual.pdf")
         if not man:
             return ""

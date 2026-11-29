@@ -97,6 +97,7 @@ func (e *Engine) checkWatches(pcBefore uint16) (StopWatch, bool) {
 // step trips is still reported.
 func (e *Engine) Step() StopReason {
 	e.reseedWatches()
+	stops := e.reseedStops()
 	pc := e.m.PC()
 	if e.m.Halted() {
 		e.lastStop = StopHalted{}
@@ -106,6 +107,11 @@ func (e *Engine) Step() StopReason {
 	if w, ok := e.checkWatches(pc); ok {
 		e.lastStop = w
 		return w
+	}
+	if stops {
+		if s, ok := e.stopAfter(pc); ok {
+			return s
+		}
 	}
 	if e.m.Halted() {
 		e.lastStop = StopHalted{}
@@ -125,6 +131,7 @@ func (e *Engine) StepN(n int) StopReason {
 		return e.lastStop
 	}
 	e.reseedWatches()
+	stops := e.reseedStops()
 	done := 0
 	for done < n {
 		if e.m.Halted() {
@@ -144,6 +151,11 @@ func (e *Engine) StepN(n int) StopReason {
 		if w, ok := e.checkWatches(pc); ok {
 			e.lastStop = w
 			return w
+		}
+		if stops {
+			if s, ok := e.stopAfter(pc); ok {
+				return s
+			}
 		}
 	}
 	e.lastStop = StopStepsDone{Count: done}
@@ -177,6 +189,7 @@ func (e *Engine) budget() int {
 // on the next time that address is reached.
 func (e *Engine) Run() StopReason {
 	e.reseedWatches()
+	stops := e.reseedStops()
 	first := true
 	budget := e.budget()
 	for i := 0; i < budget; i++ {
@@ -197,6 +210,11 @@ func (e *Engine) Run() StopReason {
 			e.lastStop = w
 			return w
 		}
+		if stops {
+			if s, ok := e.stopAfter(pc); ok {
+				return s
+			}
+		}
 	}
 	e.lastStop = StopBudget{Steps: budget}
 	return e.lastStop
@@ -207,6 +225,7 @@ func (e *Engine) Run() StopReason {
 // the starting PC; execution always makes at least one step.
 func (e *Engine) RunTo(target uint16) StopReason {
 	e.reseedWatches()
+	stops := e.reseedStops()
 	budget := e.budget()
 	for i := 0; i < budget; i++ {
 		if e.m.Halted() {
@@ -218,6 +237,11 @@ func (e *Engine) RunTo(target uint16) StopReason {
 		if w, ok := e.checkWatches(pc); ok {
 			e.lastStop = w
 			return w
+		}
+		if stops {
+			if s, ok := e.stopAfter(pc); ok {
+				return s
+			}
 		}
 		if e.m.PC() == target {
 			e.lastStop = StopBreakpoint{Addr: target}

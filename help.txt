@@ -52,10 +52,10 @@ appear.
   Font           six bundled bitmap faces, plus zoom X1/X2/X3
 
 The rainbow (Spectrum theme) or logo (Dark/Light themes) on
-the right of the bar has its own menu, the Help menu, in
+the right of the bar has its own menu, the Help and Tools menu, in
 sections: Help (this screen, the manual as a PDF, an About box,
 the Acknowledgements and a link to the project's own page) and Tools (Developer >
-Debugger). The bar's settings are in File > Preferences.
+Debugger and Watches). The bar's settings are in File > Preferences.
 
 
 ## Keyboard shortcuts
@@ -67,6 +67,11 @@ Debugger). The bar's settings are in File > Preferences.
   Alt+F          FPS counter on/off
   Alt+B          Border on/off (animates the window size)
   Alt+Enter      Full screen on/off (View menu: Full Screen; also F11)
+  Alt+D          Debugger on/off (Option+D on a Mac; also Developer >
+                 Debugger in the Help and Tools menu, and quit typed
+                 in the debugger closes it)
+  Alt+W          Watches window on/off: the variables the debugger's
+                 view command shows (also Developer > Watches)
   Alt+1 .. Alt+9 With -multi: give the keyboard to that machine
   Alt+M          Machines: the dock at the bottom edge, also opened by
                  resting the mouse there. Arrows and Enter (or a click)

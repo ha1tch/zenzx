@@ -83,6 +83,14 @@ func RunHeadless(args []string) {
 	multiFlag := fs.String("multi", "", multiHelp)
 	listenFlag := fs.String("listen", "", listenHelp)
 	listenHost := fs.String("listen-host", "127.0.0.1", listenHostHelp)
+	dzrpFlag := fs.String("dzrp", "off", dzrpHelp)
+	dzrpPort := fs.Int("dzrp-port", dzrpBasePort, dzrpPortHelp)
+	dzrpHost := fs.String("dzrp-host", "127.0.0.1", dzrpHostHelp)
+	dzrpPlain := fs.Bool("dzrp-plain", false, dzrpPlainHelp)
+	dzrpConfig := fs.Bool("dzrp-config", false, dzrpConfigHelp)
+	dzrpConfigDir := fs.String("dzrp-config-dir", "", dzrpConfigDirHelp)
+	dzrpLog := fs.Bool("dzrp-log", false, dzrpLogHelp)
+	dzrpBreak := fs.Bool("dzrp-break", true, dzrpBreakHelp)
 	autorunFlag := fs.String("autorun", "", autorunHelp)
 	langSwitchFlag := fs.String("language-switch", "", languageSwitchHelp)
 	layoutFlag := fs.String("layout", "", layoutHelp)
@@ -670,6 +678,38 @@ func RunHeadless(args []string) {
 	for i, l := range links {
 		logf(*quiet, "Machine %d (%s): link on %s", i+1, models[i], l.Addr())
 	}
+
+	// DZRP/DZENRP listeners (dzrp_listen.go). -dzrp-config prints the launch.json and exits; -dzrp
+	// on starts one listener per machine. Headless has no menu, so there is no clipboard copy here;
+	// -dzrp-config is how a headless run hands over the configuration.
+	dzrpPortList := dzrpPorts(*dzrpPort, len(machines))
+	if *dzrpConfigDir != "" {
+		path, err := writeLaunchFile(*dzrpConfigDir, *dzrpHost, dzrpPortList, models)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("DeZog configuration written to %s\n", path)
+		os.Exit(0)
+	}
+	if *dzrpConfig {
+		fmt.Print(launchJSON(*dzrpHost, dzrpPortList, models))
+		os.Exit(0)
+	}
+	var dzrpListeners []*dzrpListener
+	if strings.EqualFold(*dzrpFlag, "on") {
+		setDZRPLogging(*dzrpLog)
+		dzrpListeners, err = startDZRPListeners(machines, *dzrpHost, dzrpPortList, *dzrpPlain)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		setDZRPHold(dzrpListeners, *dzrpBreak)
+		for i, l := range dzrpListeners {
+			logf(*quiet, "Machine %d (%s): DZRP on %s", i+1, models[i], l.Addr())
+		}
+	}
+
 	if err := startAutoruns(machines, models, autorunFiles); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
@@ -714,10 +754,15 @@ func RunHeadless(args []string) {
 		// nothing could be waiting on real screen/memory content in that
 		// case, so there's nothing to pause for.
 		blockedOnRealMemory := sched != nil && sched.BlockingOnRealMemory()
-		zx.RunTurboAwareFrame(blockedOnRealMemory)
-		zx.io.FDCTick(f, 30*50)
+		// A machine held for DZRP debugging (-dzrp-break) must not be advanced here: it sits at its
+		// entry until its debugger continues or steps it, which the DZRP session drives directly.
+		// Free-running it here would make the debugger read a moving PC.
+		if !dzrpHeld(dzrpListeners, zx) {
+			zx.RunTurboAwareFrame(blockedOnRealMemory)
+			zx.io.FDCTick(f, 30*50)
+		}
 		for i, other := range machines {
-			if i != primary {
+			if i != primary && !dzrpHeld(dzrpListeners, other) {
 				other.RunTurboAwareFrame(false)
 				other.io.FDCTick(f, 30*50)
 			}
@@ -742,6 +787,11 @@ func RunHeadless(args []string) {
 		if paceReal {
 			clock.wait()
 		}
+	}
+	// Close the DZRP listeners before the links and the machines, so no remote session is left
+	// acting on a machine that is being torn down (the kill-while-debugging guard).
+	for _, l := range dzrpListeners {
+		l.Close()
 	}
 	for _, l := range links {
 		l.Close()

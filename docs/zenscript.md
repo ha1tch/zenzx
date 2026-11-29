@@ -84,8 +84,8 @@ partitions.
 |------|-----------|-------------|
 | `snapshot` | `<path> [format]` | Load a snapshot (`.sna`, `.z80`, `.szx`, `.zxs`) into the machine the run has, which it must be of: one of another kind is refused with the `-model` that starts the right one. Or start playing a recording (`.rzx`, on the model it was made on). Format defaults to auto-detection. |
 | `snapshot-save` | `<path> [format]` | Save the current machine state to a snapshot. Format defaults to the path extension, or `zxs`. `.szx` and `.rzx` cannot be saved. |
-| `bin` | `<path> [loadAddr] [startAddr] [page]` | Load a raw binary blob into memory. `loadAddr` defaults to `0x8000`; `startAddr` defaults to the load address. Addresses accept `0x` hex or decimal. A file that would land in the ROM is refused. `page` names a RAM page to load into, as `-binpage` does (a bank `0`-`7` on a 128K, +2, +2A or +3, an 8K page `0`-`223` on a Next): `loadAddr` is then the address in the page, and `startAddr` comes before it, `-1` for none: `0 bin patch.bin 0x0010 -1 6`. |
-| `sym` | `<path>` | Load a pasmo/zenas-format `.sym` file, mapping label names to addresses. Loading a second file replaces the table entirely. `wait-mem` and `expect-mem` resolve symbol names against the most recently loaded table; without one loaded, they accept only literal addresses. |
+| `bin` | `<path> [loadAddr] [startAddr] [page]` | Load a raw binary blob into memory. `loadAddr` defaults to `0x8000`; `startAddr` defaults to the load address. Addresses are hexadecimal: `0x` or `$` for hex, `#` for decimal, `%` for binary, and a bare number is hex too (the ZX convention) -- so `8000` is `0x8000`, and decimal is `#32768`. A file that would land in the ROM is refused. `page` names a RAM page to load into, as `-binpage` does (a bank `0`-`7` on a 128K, +2, +2A or +3, an 8K page `0`-`223` on a Next): `loadAddr` is then the address in the page, and `startAddr` comes before it, `-1` for none: `0 bin patch.bin 0x0010 -1 6`. |
+| `sym` | `<path>`, or `-` | Read a symbol file into the machine's table, the same table the in-emulator debugger uses, so names a script loads show in its Watches window and the other way round. The format is found from the file (zenas, pasmo, a CSpect map, sjasmplus, z88dk). `sym <path>` adds a file; `sym -` forgets the table. To reload a rebuilt program whose addresses moved, `sym -` then `sym <path>`. `wait-mem` and `expect-mem` resolve names against this table; without one, they take literal addresses. |
 | `scr` | `<path>` | Load a raw `.scr` screen dump onto the display. |
 | `tape-play` | none | Start tape playback (a tape must be loaded). |
 | `tape-stop` | none | Stop tape playback. |
@@ -197,14 +197,21 @@ table is loaded.
 
 | Verb | Arguments | Description |
 |------|-----------|-------------|
-| `expect-mem` | `<symbol\|addr> <op> <value>` | Assert a byte at the given location satisfies the comparison *at this instant*. Pass/fail is logged; failures are counted and reported, but do not abort the run. Same contract as `expect-screen`. |
-| `wait-mem` | `<symbol\|addr> <op> <value> [timeout=<frames\|Ns\|Nms>]` | Block the timeline until the comparison holds, then rebase. Times out (default 5 s) with a counted failure if it never does. Acts as a timeline barrier like `wait-boot`/`wait-screen`/`wait-attr`. |
+| `expect-mem` | `<symbol\|addr> [type] <op> <value>` | Assert the location satisfies the comparison *at this instant*. Pass/fail is logged; failures are counted and reported, but do not abort the run. Same contract as `expect-screen`. `changes` is for `wait-mem`, not an instant assertion. |
+| `dump-mem` | `<symbol\|addr> <8\|16> <label>` | Print the value at the location as `<label>=<value>`, 8 bits as one byte, 16 bits low byte first, always (not silenced by `-quiet`): the result a caller reads, not a check. |
+| `wait-mem` | `<symbol\|addr> [type] <op> <value> [timeout=<frames\|Ns\|Nms>]`, or `<symbol\|addr> [type] changes` | Block the timeline until the comparison holds (or, with `changes`, until the value differs from what it was), then rebase. Times out (default 5 s) with a counted failure if it never does. Acts as a timeline barrier like `wait-boot`/`wait-screen`/`wait-attr`. |
 
-`<op>` is one of `= != < > <= >=`. `<value>` accepts `0x` hex or decimal, same
-as addresses elsewhere in zenscript. `<symbol|addr>` is looked up in the
-current symbol table first; if it isn't a known symbol (or no table has been
-loaded), it's parsed as a literal address instead -- so `wait-mem` and
-`expect-mem` work identically with or without a `.sym` file.
+`<op>` is one of `== != < > <= >=` (or the words `eq ne lt gt le ge`), or `changes`
+for `wait-mem`. The optional `[type]` reads the bytes as something other than a
+single byte: a width (`u8`, `u16`, `u32`, or `byte`, `word`, `long`), a base
+(`dec`, `hex`, `bin`, `bcd`), or text (`asciiz`, `pascal`, `char N`); with none it
+is a decimal byte, as before. `<value>` is read in the variable's base (decimal
+for an untyped or `dec` variable), with `$`/`0x`/`#`/`%` to override, and must fit
+the width -- so `lives u16 >= 1000` compares a 16-bit value, while `lives >= 1000`
+is refused because 1000 does not fit the byte it would read. `<symbol|addr>` is
+looked up in the symbol table first; if it is not a known symbol (or none is
+loaded), it is a literal address -- so these verbs work with or without a `.sym`
+file. This is the same condition the in-emulator debugger's `stop` command uses.
 
 This is the tool for driving anything state-machine-shaped that doesn't
 render distinguishable text or colour: waiting for a map transition, a
@@ -231,6 +238,41 @@ wait-boot
 5    expect-mem   score = 0
 10   quit
 ```
+
+### The debugger
+
+A script has the window's debugger, on the same engine: the breakpoints, watchpoints, views
+and stop conditions it arms are the ones the debugger shows, and the other way round. See
+[DEBUGGING.md](DEBUGGING.md), section 10.
+
+| Verb | Arguments | Description |
+|------|-----------|-------------|
+| `debug` | `<debugger command line>` | Run one debugger command as typed in the window: `break $8005`, `watch score`, `stop lives < 3`, `view score u16`, `regs`, `mem $5C00 32`, `dis main 12`, `set a 0`, `step 3`, `run`, `info`, `sym FILE`. Results (`regs`, `mem`, `dis`, `info`, and what `step`/`run` print) are printed always, as `dump-mem`'s are; the rest obeys `-quiet`. `debug step` and `debug run` drive the CPU on the spot, as the window's buttons do, and leave the machine held where they end. |
+| `wait-stop` | `[timeout]` (frames, `Ns`, `Nms`; default 5 s) | Block the timeline until a breakpoint, a watchpoint or a stop condition stops the running machine, then print the stop and the registers and rebase; the machine stays held there until `resume`. A timeline barrier, like `wait-mem`; times out with a counted failure. |
+| `resume` | | Let a held machine run again from where it stopped, with its frames and interrupts. |
+
+A held machine runs no frames: the screen is not refreshed and the keys do nothing until
+`resume`, so a script that arms a stop reads what it wants with `debug regs`, `debug mem` or
+`dump-mem` and then resumes. `debug run` is different from letting the machine run: it is the
+debugger's own run of the CPU alone, with no frame interrupts, until something stops it or the
+run budget ends it; a program waiting on the interrupt (`HALT`) never gets past it that way.
+To run the program as the machine runs it, `resume` and `wait-stop`.
+
+```
+0    sym        game.sym
+0    debug      break collide
+0    debug      view lives u8
+wait-stop  10s
+0    debug      regs
+0    debug      mem sprites 32
+0    dump-mem   lives 8 lives
+0    resume
+```
+
+In the window, the debugger's own `script FILE` verb runs a `.zen` against the machine it is
+attached to, from the next frame: the panel closes so that the machine runs, and a stop the
+script waits for holds the machine and is reported in the transcript when the debugger is
+opened again.
 
 ## Examples
 

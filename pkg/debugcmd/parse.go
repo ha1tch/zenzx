@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/ha1tch/zenzx/pkg/debug"
 )
 
 // Verb is a parsed command's kind.
@@ -31,6 +33,9 @@ const (
 	VerbInfo
 	VerbHelp
 	VerbQuit
+	VerbSym  // read a symbol file, count the symbols, forget them
+	VerbView // show a variable, list the views, remove one
+	VerbStop // stop a run when a variable reaches a value, or changes
 )
 
 // Command is a parsed command line.
@@ -49,6 +54,10 @@ type Command struct {
 	Value    uint16
 	IsMem    bool // set (ADDR) VALUE rather than set REG VALUE
 	HasValue bool
+	// Args is the words after the verb, for the verbs whose operands are read when they are
+	// run and not when they are parsed: sym (a file's path), view (a name or an address, a
+	// type, a group) and stop (a view's words, an operator, a value).
+	Args []string
 }
 
 // Parse turns a line into a Command. An unrecognised verb returns an error
@@ -86,9 +95,74 @@ func Parse(line string) (Command, error) {
 		return Command{Verb: VerbHelp}, nil
 	case "quit", "q", "exit":
 		return Command{Verb: VerbQuit}, nil
+	case "sym", "symbols":
+		return Command{Verb: VerbSym, Args: args}, nil
+	case "view", "v":
+		return Command{Verb: VerbView, Args: args}, nil
+	case "stop":
+		return Command{Verb: VerbStop, Args: args}, nil
 	default:
 		return Command{}, fmt.Errorf("unknown command %q (try 'help')", fields[0])
 	}
+}
+
+// ParseFor is Parse for an engine: where a command takes an address, the name of one of the
+// engine's symbols is taken for it (break main, mem score, run to loop, set (lives) 3). A name
+// comes before a number, so a symbol called face is that symbol and not the address FACE,
+// which $face or 0xface still is. The register of set REG VALUE is never a symbol.
+func ParseFor(e *debug.Engine, line string) (Command, error) {
+	fields := strings.Fields(line)
+	if e == nil || e.SymbolCount() == 0 || len(fields) < 2 {
+		return Parse(line)
+	}
+	verb := strings.ToLower(fields[0])
+	switch verb {
+	case "sym", "symbols", "view", "v", "stop", "step", "s":
+		return Parse(line) // no addresses, or read when the command is run
+	}
+	for i := 1; i < len(fields); i++ {
+		if verb == "set" && i == 1 && !strings.HasPrefix(fields[i], "(") {
+			continue // a register
+		}
+		if i == 1 && len(fields) > 2 && strings.EqualFold(fields[i], "to") {
+			continue // run to ADDR
+		}
+		fields[i] = withNames(e, fields[i])
+	}
+	return Parse(strings.Join(fields, " "))
+}
+
+// withNames resolves each name in an operand to its address through the engine's one shared
+// resolver (debug.Engine.Operand): the operand itself, or what is inside -NAME, (NAME) and
+// NAME..NAME. A token that is already a number, or a name the engine does not know, is left as
+// it is for the parser to read. This keeps the punctuation the parser's grammar nests names in
+// (break -main, set (score) 0, mem start..end), stripping it only to resolve the name inside.
+func withNames(e *debug.Engine, tok string) string {
+	if i := strings.Index(tok, ".."); i > 0 {
+		return withNames(e, tok[:i]) + ".." + withNames(e, tok[i+2:])
+	}
+	pre, core, post := "", tok, ""
+	if strings.HasPrefix(core, "-") {
+		pre, core = "-", core[1:]
+	}
+	if strings.HasPrefix(core, "(") && strings.HasSuffix(core, ")") {
+		pre, core, post = pre+"(", core[1:len(core)-1], ")"
+	}
+	// A token that starts like a name and that the table knows is that symbol -- so a symbol
+	// called face wins over the address 0xFACE (which $face or 0xface still names). Anything
+	// else (a number, or a name the table does not have) passes through for the parser to read.
+	if core == "" || !debugNameStart(core[0]) {
+		return tok
+	}
+	if addr, ok := e.Resolve(core); ok {
+		return fmt.Sprintf("%s$%04X%s", pre, addr, post)
+	}
+	return tok
+}
+
+// debugNameStart says whether c can begin a symbol's name (the same test debug.Operand uses).
+func debugNameStart(c byte) bool {
+	return c == '_' || c == '.' || c == '@' || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
 }
 
 func parseBreak(args []string) (Command, error) {
@@ -233,31 +307,7 @@ func parseSet(args []string) (Command, error) {
 	return Command{Verb: VerbSet, Reg: strings.ToUpper(target), Value: val, HasValue: true}, nil
 }
 
-// parseAddr reads an address or value: $hhhh or 0xhhhh is hex, #ddd is
-// decimal, a bare token is hex (the ZX convention). Symbol resolution, when
-// a symbol table is present, is layered above this by the caller.
-func parseAddr(s string) (uint16, error) {
-	s = strings.TrimSpace(s)
-	switch {
-	case strings.HasPrefix(s, "$"):
-		return parseIn(s[1:], 16)
-	case strings.HasPrefix(s, "0x"), strings.HasPrefix(s, "0X"):
-		return parseIn(s[2:], 16)
-	case strings.HasPrefix(s, "#"):
-		return parseIn(s[1:], 10)
-	default:
-		return parseIn(s, 16)
-	}
-}
-
-func parseIn(s string, base int) (uint16, error) {
-	v, err := strconv.ParseUint(s, base, 32)
-	if err != nil {
-		return 0, fmt.Errorf("address %q: not a %d-base number", s, base)
-	}
-	return uint16(v), nil
-}
-
-// ParseAddrPublic exposes parseAddr for surfaces that need to read an address
-// operand outside the command grammar (e.g. a -bin FILE:ADDR flag).
-func ParseAddrPublic(s string) (uint16, error) { return parseAddr(s) }
+// parseAddr is the one address reader, debug.ParseAddr: $hhhh/0xhhhh hex, #ddd decimal, %bbbb
+// binary, a bare token hex, and a value over 0xFFFF refused rather than truncated. Symbol
+// resolution is layered above it by withNames/Operand.
+func parseAddr(s string) (uint16, error) { return debug.ParseAddr(s) }

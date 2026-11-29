@@ -10,6 +10,7 @@ import (
 
 	"github.com/ha1tch/zenui"
 	"github.com/ha1tch/zenzx/pkg/fonts"
+	"github.com/ha1tch/zenzx/pkg/settingsconfig"
 )
 
 // The Preferences window (File > Preferences...) is where the choices the program keeps
@@ -29,12 +30,27 @@ type prefRow struct {
 	options []string
 	get     func() int
 	set     func(int)
+	// step, when set, makes the row a number with buttons to step it down and up (zenui's
+	// Stepper) and not a choice or a switch: get and set are then the number itself.
+	step *prefStep
 	// off, when it returns text, says why the row cannot be changed now.
 	off func() string
 	// hint is help text for what the label cannot say. It is hidden until the pointer rests on
 	// the row or on its group's title, and then shows in a box (preferences_tips_gui.go).
 	hint string
 }
+
+// prefStep is the range of a row that is a number, the unit written after it, and, when big
+// is positive, how much its second pair of buttons steps by.
+type prefStep struct {
+	min, max int
+	big      int
+	unit     string
+}
+
+// captioned says whether the row's label is written in the column at the left, with its
+// control beside it: a choice and a number are; a switch carries its own label.
+func (r prefRow) captioned() bool { return r.options != nil || r.step != nil }
 
 // prefSection is a titled group of rows, on one tab of the window. Sections of the same tab
 // are shown together, in the order they are listed in; the tabs are in the order their first
@@ -61,8 +77,9 @@ type prefsWindow struct {
 
 	tabs     *zenui.Tabs // which of the tabs is showing is tabs.Selected
 	tabNames []string
-	radios   [][]*zenui.RadioGroup // [section][row]; nil for a switch
-	checks   [][]*zenui.Checkbox   // [section][row]; nil for a choice
+	radios   [][]*zenui.RadioGroup // [section][row]; nil but for a choice
+	checks   [][]*zenui.Checkbox   // [section][row]; nil but for a switch
+	steppers [][]*zenui.Stepper    // [section][row]; nil but for a number
 	buttons  *zenui.ButtonBar
 
 	// The layout of the last frame.
@@ -92,17 +109,32 @@ func newPrefsWindow(sections []prefSection, where string, save func()) *prefsWin
 	for _, s := range sections {
 		var rs []*zenui.RadioGroup
 		var cs []*zenui.Checkbox
+		var ss []*zenui.Stepper
 		for _, row := range s.rows {
-			if row.options != nil {
-				rs = append(rs, &zenui.RadioGroup{Options: row.options, Horizontal: true})
-				cs = append(cs, nil)
-			} else {
-				rs = append(rs, nil)
-				cs = append(cs, &zenui.Checkbox{Label: row.label})
+			var g *zenui.RadioGroup
+			var c *zenui.Checkbox
+			var st *zenui.Stepper
+			switch {
+			case row.step != nil:
+				unit := row.step.unit
+				st = zenui.NewStepper(row.step.min, row.step.max)
+				st.Big = row.step.big
+				st.Format = func(v int) string {
+					if unit == "" {
+						return fmt.Sprint(v)
+					}
+					return fmt.Sprintf("%d %s", v, unit)
+				}
+			case row.options != nil:
+				g = &zenui.RadioGroup{Options: row.options, Horizontal: true}
+			default:
+				c = &zenui.Checkbox{Label: row.label}
 			}
+			rs, cs, ss = append(rs, g), append(cs, c), append(ss, st)
 		}
 		w.radios = append(w.radios, rs)
 		w.checks = append(w.checks, cs)
+		w.steppers = append(w.steppers, ss)
 	}
 	return w
 }
@@ -135,6 +167,10 @@ func (w *prefsWindow) sync() {
 				c.Checked = row.get() != 0
 				c.Disabled = off
 			}
+			if st := w.steppers[si][ri]; st != nil {
+				st.Value = min(max(row.get(), st.Min), st.Max)
+				st.Disabled = off
+			}
 		}
 	}
 }
@@ -157,7 +193,7 @@ func (w *prefsWindow) layout(r zenui.Renderer, screenW, screenH int) {
 	for _, s := range w.sections {
 		ti := w.tabIndex(s.tab)
 		for _, row := range s.rows {
-			if row.options != nil {
+			if row.captioned() {
 				labelW[ti] = max(labelW[ti], textW(row.label))
 			}
 		}
@@ -192,6 +228,9 @@ func (w *prefsWindow) layout(r zenui.Renderer, screenW, screenH int) {
 				_, used := (&zenui.RadioGroup{Options: row.options, Horizontal: true}).Layout(zenui.Rect{W: inner - labelW[ti]}, w.lineH, textW)
 				h = max(rowH, used)
 			}
+			if row.step != nil {
+				h = max(rowH, w.lineH+w.lineH/2) // a stepper's buttons are a line and a half high
+			}
 			rows[si] = append(rows[si], placed{y, h})
 			y += h + 2
 			y += 4
@@ -220,7 +259,7 @@ func (w *prefsWindow) layout(r zenui.Renderer, screenW, screenH int) {
 			p := rows[si][ri]
 			x, aw := px+pad, inner
 			var label zenui.Rect
-			if row.options != nil {
+			if row.captioned() {
 				label = zenui.Rect{X: px + pad, Y: py + p.y, W: labelW[ti], H: p.h}
 				x, aw = px+pad+labelW[ti], inner-labelW[ti]
 			}
@@ -276,6 +315,13 @@ func (w *prefsWindow) Update(in zenui.Input, r zenui.Renderer, screenW, screenH 
 					return prefsOpen
 				}
 			}
+			if st := w.steppers[si][ri]; st != nil {
+				if v, changed := st.Update(in, area, w.lineH, textW); changed {
+					row.set(v)
+					w.save()
+					return prefsOpen
+				}
+			}
 		}
 	}
 	if _, ok := w.buttons.Update(in, w.barArea, w.lineH, textW); ok {
@@ -311,6 +357,15 @@ func (w *prefsWindow) Draw(r zenui.Renderer, screenW, screenH int, theme zenui.T
 			}
 			if c := w.checks[si][ri]; c != nil {
 				c.Draw(r, theme, w.areas[si][ri], w.scale)
+			}
+			if st := w.steppers[si][ri]; st != nil {
+				colour := theme.Text
+				if st.Disabled {
+					colour = theme.Disabled
+				}
+				l := w.labels[si][ri]
+				r.DrawText(row.label, l.X, l.Y+(l.H-w.lineH)/2, w.scale, colour)
+				st.Draw(r, theme, w.areas[si][ri], w.scale)
 			}
 		}
 	}
@@ -481,6 +536,22 @@ func (b *appMenuBar) prefSections(zx *ZenZX) []prefSection {
 				get:  func() int { return int(b.dropShift) },
 				set:  func(i int) { b.dropShift = dropAction(i) },
 				hint: "The same files, when Shift is down as they are let go."},
+		}},
+		{"Debugger", "Transcript", []prefRow{
+			{label: "Colours", options: hudColoursNames,
+				get:  func() int { return int(b.hudColours) },
+				set:  func(i int) { b.hudColours = hudColours(i) },
+				hint: "A little colour in the debugger's disassembly and memory dumps: the address dimmed, the machine code in one colour, and the mnemonic, the registers and the numbers in one each. Mocha, Macchiato and Frappe are the dark flavours of the Catppuccin palette. Off, it is all in one colour."},
+			{label: "Line spacing", step: &prefStep{min: 0, max: settingsconfig.MaxDebugLineGap, unit: "px"},
+				get:  func() int { return b.hudLineGap },
+				set:  func(v int) { b.hudLineGap = v },
+				hint: "Room added between the lines of the debugger's transcript, in pixels: none, as the font is drawn, up to 10."},
+		}},
+		{"Debugger", "Running", []prefRow{
+			{label: "Run budget", step: &prefStep{min: 1, max: settingsconfig.MaxDebugBudget, big: 10, unit: "M"},
+				get:  func() int { return b.hudRunBudget },
+				set:  func(v int) { b.hudRunBudget = v },
+				hint: "The most instructions, in millions, that the debugger's run executes before it stops by itself, when no breakpoint, watch or HALT stops it first: 20 unless changed, from 1 to 100. A smaller budget gives the debugger back sooner; run again carries on."},
 		}},
 	}
 }

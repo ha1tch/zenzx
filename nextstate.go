@@ -47,6 +47,7 @@ func nextStatePolicy() *machinestate.Policy {
 			"zenzx.ZenZX.cardsApproved":    true,
 			"zenzx.ZenZX.running":          true,
 			"zenzx.ZenZX.paused":           true,
+			"zenzx.ZenZX.debugHeld":        true, // a debug stop is the session's, like paused
 			"zenzx.ZenZX.escape":           true,
 			"zenzx.ZenZX.uiOwnsEscape":     true,
 			"zenzx.ZenZX.scriptKeys":       true,

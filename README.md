@@ -136,6 +136,7 @@ full account.
 |---|---|
 | [`docs/MANUAL.md`](docs/MANUAL.md) | The reference: flags, models, keyboard, joystick and mouse, media, the Next, configuration |
 | [`docs/gui.md`](docs/gui.md) | The window: menu bar, `machines.json` and `settings.json`, keys, drag and drop |
+| [`docs/DEBUGGING.md`](docs/DEBUGGING.md) | Debugging with ZenZX: the debugger in the window, the Watches window, `zendbg`, DeZog in VS Code, scripts |
 | [`docs/headless.md`](docs/headless.md) | The headless program: the debugging workflow, loading binaries and screens, its flags |
 | [`docs/link.md`](docs/link.md) | Several machines at once, the socket each one offers, and autorun |
 | [`docs/ROMS.md`](docs/ROMS.md) | Where a machine's ROM comes from, how to replace it, patch it or make one |

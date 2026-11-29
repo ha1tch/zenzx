@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	rl "github.com/gen2brain/raylib-go/raylib"
@@ -129,6 +130,15 @@ func RunGUI(args []string) {
 	multiFlag := fs.String("multi", "", multiHelp)
 	listenFlag := fs.String("listen", "", listenHelp)
 	listenHost := fs.String("listen-host", "127.0.0.1", listenHostHelp)
+	dzrpFlag := fs.String("dzrp", "off", dzrpHelp)
+	dzrpPort := fs.Int("dzrp-port", dzrpBasePort, dzrpPortHelp)
+	dzrpHost := fs.String("dzrp-host", "127.0.0.1", dzrpHostHelp)
+	dzrpPlain := fs.Bool("dzrp-plain", false, dzrpPlainHelp)
+	dzrpConfig := fs.Bool("dzrp-config", false, dzrpConfigHelp)
+	dzrpConfigDir := fs.String("dzrp-config-dir", "", dzrpConfigDirHelp)
+	dzrpLog := fs.Bool("dzrp-log", false, dzrpLogHelp)
+	dzrpBreak := fs.Bool("dzrp-break", true, dzrpBreakHelp)
+	vscodeFlag := fs.String("vscode", "", "The command Developer > Open in VS Code... runs, for this session: a path to code, or a command with its own flags for an instance of its own (quote it: -vscode \"code --user-data-dir ~/vscode-zx\"). Without it, the vscodeCommand setting of settings.json is used, and that is \"code\" until it is changed")
 	autorunFlag := fs.String("autorun", "", autorunHelp)
 	layoutFlag := fs.String("layout", "", layoutHelp)
 	focusFollow := fs.Bool("focus-follow", false, focusFollowHelp)
@@ -451,6 +461,9 @@ func RunGUI(args []string) {
 
 	bar, err := newAppMenuBar(zx, *customROMsDir, parseThemeFlag(effectiveTheme), *model, settingsRes.Settings, settingsPath)
 	if bar != nil {
+		if explicitFlags["vscode"] {
+			bar.vscodeCommand, bar.vscodeFlag = *vscodeFlag, true // this run's, never saved
+		}
 		uiText = func() *zenuiraylib.BDFText { return bar.text } // the FPS counter is drawn in the chosen font
 		snapshotStartsPlaying = func() bool { return bar.snapshotPlay }
 		tapeAutoloadWanted = func() bool { return bar.tapeAutoload }
@@ -474,11 +487,21 @@ func RunGUI(args []string) {
 	// (machinedeck_gui.go). It starts with the one machine; the dock adds
 	// more, set up as this one was.
 	var deck *machineDeck
+	if hud != nil {
+		// A script the debugger starts needs its machine's model (wait-boot); the deck knows.
+		hud.modelName = func(m *ZenZX) string {
+			if deck != nil {
+				if name := deck.modelOf(m); name != "" {
+					return name
+				}
+			}
+			return *model
+		}
+	}
 
-	// openHUD opens the debugger on the front machine, for Alt+D and for the Help menu's
-	// Developer > Debugger alike. In -multi it binds to the front machine and hides the
-	// dock: the HUD and the dock are mutually exclusive, so one never paints over or steals
-	// focus from the other.
+	// openHUD opens the debugger on the front machine. In -multi it binds to the front
+	// machine and hides the dock: the HUD and the dock are mutually exclusive, so one never
+	// paints over or steals focus from the other.
 	openHUD := func() {
 		if hud == nil || hud.Active() || (deck != nil && deck.Empty()) {
 			return
@@ -489,8 +512,21 @@ func RunGUI(args []string) {
 		}
 		hud.Toggle()
 	}
+	// toggleHUD opens the debugger, or closes it when it is open: what Alt+D does, and what
+	// the Help and Tools menu's Developer > Debugger does, alike.
+	toggleHUD := func() {
+		if hud == nil {
+			return
+		}
+		if hud.Active() {
+			hud.Close()
+			return
+		}
+		openHUD()
+	}
 	if bar != nil && hud != nil {
-		bar.openDebugger = openHUD
+		bar.openDebugger = toggleHUD
+		bar.toggleWatches = hud.ToggleWatches
 	}
 	if bar != nil {
 		deck = newMachineDeck(zx, *model, zx.window(), audioDev, func(m string) *ZenZX {
@@ -562,6 +598,68 @@ func RunGUI(args []string) {
 	for i, l := range links {
 		fmt.Printf("Machine %d (%s): link on %s\n", i+1, models[i], l.Addr())
 	}
+
+	// A machine torn down from the dock must have its debugger closed first, or the HUD (and, when
+	// on, a DZRP session) is left acting on a machine that is gone -- the kill-while-debugging bug.
+	// The base hook forgets the HUD session; the -dzrp block below wraps it to also close the
+	// machine's listener.
+	if deck != nil {
+		deck.onMachineGone = func(gone *ZenZX) { hud.ForgetMachine(gone) }
+	}
+
+	// DZRP/DZENRP listeners (dzrp_listen.go): one per machine, off unless -dzrp on. -dzrp-config
+	// prints the DeZog launch.json for these ports and exits, whether or not -dzrp is on.
+	dzrpOn := strings.EqualFold(*dzrpFlag, "on")
+	dzrpPortList := dzrpPorts(*dzrpPort, len(machines))
+	if *dzrpConfigDir != "" {
+		path, err := writeLaunchFile(*dzrpConfigDir, *dzrpHost, dzrpPortList, models)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+			os.Exit(1)
+		}
+		fmt.Printf("DeZog configuration written to %s\n", path)
+		os.Exit(0)
+	}
+	if *dzrpConfig {
+		fmt.Print(launchJSON(*dzrpHost, dzrpPortList, models))
+		os.Exit(0)
+	}
+	// heldByDebugger says whether the frame loop must leave a machine where it is for a remote
+	// debugger (-dzrp-break); without -dzrp on, nothing is ever held.
+	heldByDebugger := func(*ZenZX) bool { return false }
+	if dzrpOn {
+		setDZRPLogging(*dzrpLog)
+		dzrpListeners, dzrpErr := startDZRPListeners(machines, *dzrpHost, dzrpPortList, *dzrpPlain)
+		if dzrpErr != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", dzrpErr)
+			os.Exit(1)
+		}
+		setDZRPHold(dzrpListeners, *dzrpBreak)
+		heldByDebugger = func(zx *ZenZX) bool { return dzrpHeld(dzrpListeners, zx) }
+		if deck != nil {
+			deck.held = heldByDebugger
+		}
+		// The listeners are closed before the machines are torn down, so no DZRP session is left
+		// acting on a machine that is going away (the kill-while-debugging guard).
+		defer func() {
+			for _, l := range dzrpListeners {
+				l.Close()
+			}
+		}()
+		for i, l := range dzrpListeners {
+			fmt.Printf("Machine %d (%s): DZRP on %s\n", i+1, models[i], l.Addr())
+		}
+		attachDZRPConfig(deck, *dzrpHost, dzrpPortList, models)
+		// Extend the teardown hook to also close the machine's DZRP listener, keeping the HUD-forget
+		// the base hook already set.
+		if deck != nil {
+			deck.onMachineGone = func(gone *ZenZX) {
+				closeDZRPFor(dzrpListeners, gone)
+				hud.ForgetMachine(gone)
+			}
+		}
+	}
+
 	if err := startAutoruns(machines, models, autorunFiles); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
@@ -601,6 +699,9 @@ func RunGUI(args []string) {
 		// HUD hides the dock), but drawing last keeps that robust.
 		if hud != nil && hud.Visible() {
 			hud.Draw(screenW, screenH)
+		}
+		if hud != nil {
+			hud.DrawWatches(screenW, screenH) // over the debugger's panel, and with it closed too
 		}
 		if drawer != nil {
 			if drawer.Visible() {
@@ -1102,15 +1203,17 @@ func RunGUI(args []string) {
 	fmt.Println("  ./zenzx -tape=game.tap -tapemode=fast")
 	fmt.Println("  ./zenzx -noaudio  (disable audio)")
 
-	// Action script (.zen): drive the emulator from a timed action list.
-	var sched *Scheduler
+	// Action scripts (.zen): -script drives the first machine from a timed action list, and
+	// the debugger's `script FILE` verb gives any machine one; each runs against its machine
+	// while that machine is in front.
+	scripts := map[*ZenZX]*Scheduler{}
 	if *scriptFile != "" {
 		script, err := ParseScriptFile(*scriptFile)
 		if err != nil {
 			fmt.Printf("Error parsing script: %v\n", err)
 			return
 		}
-		sched = NewScheduler(script, ScheduleConfig{
+		scripts[zx] = NewScheduler(script, ScheduleConfig{
 			ShotDir:    ".",
 			ShotPrefix: "zenzx",
 			Quiet:      false,
@@ -1172,6 +1275,31 @@ func RunGUI(args []string) {
 			plain, withShift = bar.dropPlain, bar.dropShift
 			for _, f := range files {
 				bar.noteRecentFile(zx, f) // the Recent place of the Open dialogs lists what was given, by drop or by dialog
+			}
+		}
+		// A symbol file is the debugger's, not the machine's. Dropped on the window, it is
+		// read when the debugger is open, which says in its transcript what was read; with
+		// the debugger closed the person is told to open it. Chosen in File > Open it is read
+		// either way, and with the debugger closed the answer is said in the window.
+		if hud != nil {
+			var others []string
+			for _, f := range files {
+				switch {
+				case !isSymbolFile(f):
+					others = append(others, f)
+				case x >= 0 && !hud.Active():
+					zx.notice("%s is a symbol file: open the debugger (Alt+D) and drop it there.", filepath.Base(f))
+				default:
+					if !hud.Active() && deck != nil && !deck.Empty() {
+						hud.AttachMachine(deck.Front(), deck.frontCaption()) // the machine in front
+					}
+					if said := hud.LoadSymbols(f); !hud.Active() {
+						zx.notice("%s", said)
+					}
+				}
+			}
+			if files = others; len(files) == 0 {
+				return
 			}
 		}
 		plan := planDrop(files, dropContext{
@@ -1246,7 +1374,10 @@ func RunGUI(args []string) {
 			}
 		}
 
-		if sched != nil {
+		if m, s := hud.TakeScript(); s != nil {
+			scripts[m] = s // the debugger's `script FILE`, from the next tick
+		}
+		if sched := scripts[zx]; sched != nil {
 			sched.Tick(zx)
 			zx.scriptKeys = sched.OwnsKeyboard()
 			if sched.QuitRequested() {
@@ -1293,26 +1424,41 @@ func RunGUI(args []string) {
 			}
 		}
 
-		// The debugger HUD toggles on backtick when no other GUI element
+		// The debugger HUD toggles on Alt+D when no other GUI element
 		// owns the frame. While it is open it takes keyboard input and the
 		// machine is paused (see the RunFrame gate below).
 		if hud != nil && (bar == nil || !bar.Active()) && (overlay == nil || !overlay.Active()) {
 			altHeld := rl.IsKeyDown(rl.KeyLeftAlt) || rl.IsKeyDown(rl.KeyRightAlt)
 			if altHeld && rl.IsKeyPressed(rl.KeyD) {
-				if !hud.Active() {
-					openHUD()
-				} else {
-					hud.Close()
-				}
+				toggleHUD()
+			}
+			if altHeld && rl.IsKeyPressed(rl.KeyW) {
+				hud.ToggleWatches()
 			}
 		}
 		hudPointer := false
+		// The Watches window is over everything else of the debugger's, so it has the pointer
+		// first. With the panel closed it shows the machine in front.
+		if hud != nil && hud.WatchesShown() && (bar == nil || !bar.Active()) && (overlay == nil || !overlay.Active()) {
+			if deck != nil && !deck.Empty() && !hud.Active() && hud.zx != deck.Front() {
+				hud.AttachMachine(deck.Front(), deck.frontCaption())
+			}
+			hudPointer = hud.UpdateWatches(pointerInput(), int(rl.GetScreenWidth()), int(rl.GetScreenHeight()))
+		}
 		if hud != nil && hud.Active() {
 			hin := hudInput()
 			hud.HandleInput(hin)
-			hudPointer = hud.UpdateResize(hin, int(rl.GetScreenWidth()), int(rl.GetScreenHeight()))
+			if !hudPointer {
+				hudPointer = hud.UpdatePointer(hin, int(rl.GetScreenWidth()), int(rl.GetScreenHeight()))
+			}
 		}
 		if hud != nil {
+			if bar != nil {
+				hud.SetFont(bar.fontName) // the program's font when it is monospaced, else Sinclair Narrow
+				hud.SetColours(bar.hudColours)
+				hud.SetLineGap(bar.hudLineGap)
+				hud.SetRunBudget(bar.hudRunBudget)
+			}
 			hud.UpdateAnim() // advances the open/close slide, no-op when settled
 		}
 		if drawer != nil {
@@ -1360,9 +1506,22 @@ func RunGUI(args []string) {
 		// stepping through the debug engine, so the normal 50fps advance
 		// must not also run (it would race the engine on the same CPU).
 		// The screen is still drawn, frozen at the last frame.
-		if (hud == nil || !hud.Active()) && !zx.stopped {
+		// A machine held for a remote debugger (-dzrp-break) is not advanced either: the DZRP
+		// session steps and continues it, and a free-running CPU would give the debugger a
+		// moving PC. The picture is drawn as it stands, like the HUD's pause.
+		if (hud == nil || !hud.Active()) && !zx.stopped && !heldByDebugger(zx) {
+			sched := scripts[zx]
 			blockedOnRealMemory := sched != nil && sched.BlockingOnRealMemory()
 			zx.RunTurboAwareFrame(blockedOnRealMemory)
+			// A breakpoint, a watch or a stop condition that fired inside this frame (the
+			// engine's gate, debugstop.go) holds the machine: the debugger opens on it and
+			// says why. A variable's stop condition polled at the frame's end does the same.
+			// A script waiting on that stop (wait-stop) takes it instead, and reports it.
+			if hud != nil && hud.zx == zx && (sched == nil || !sched.WaitingForStop()) {
+				if hud.PollGateStop() || hud.PollLiveStop() {
+					openHUD()
+				}
+			}
 		}
 		zx.announceShots() // a GIF that finished since the last frame says so (screenshot_gif.go)
 		// A paused machine shows the Play button in the middle of its picture; clicking it

@@ -48,7 +48,7 @@ func main() {
 	if strings.EqualFold(*model, "next") {
 		tgt = disasm.TargetZ80N
 	}
-	eng := debug.NewEngine(newMachineAdapter(zx.Debug()), tgt)
+	eng := debug.NewEngine(newMachineAdapter(zx.Debug()), zx.Symbols(), tgt)
 
 	fmt.Printf("zendbg: %s machine ready. 'help' for commands.\n", *model)
 	repl(eng, zx, os.Stdin, os.Stdout)
@@ -97,7 +97,7 @@ func loadRawBIN(zx *zenzx.ZenZX, spec string) error {
 	if len(parts) != 2 {
 		return fmt.Errorf("bin %q: want FILE:ADDR", spec)
 	}
-	addr, err := debugcmd.ParseAddrPublic(parts[1])
+	addr, err := debug.ParseAddr(parts[1])
 	if err != nil {
 		return err
 	}
@@ -136,7 +136,7 @@ func repl(eng *debug.Engine, zx *zenzx.ZenZX, in *os.File, out *os.File) {
 			continue
 		}
 
-		cmd, err := debugcmd.Parse(line)
+		cmd, err := debugcmd.ParseFor(eng, line) // a symbol's name where an address goes
 		if err != nil {
 			fmt.Fprintf(w, " error: %v\n", err)
 			w.Flush()

@@ -53,6 +53,9 @@ type Instruction struct {
 	Operands  string
 	Length    int
 	Undefined bool
+	// Label is the name the engine's symbols have for Addr, or empty. Operands already has
+	// the names of the addresses the instruction refers to (symbols.go).
+	Label string
 }
 
 // Engine is a debug session over one machine.
@@ -64,15 +67,35 @@ type Engine struct {
 
 	runBudget int // per-Run instruction cap; 0 => DefaultRunBudget
 	lastStop  StopReason
+
+	// continueFirst makes the first instruction of a remote CONTINUE run even if a breakpoint
+	// sits on the starting PC, so continuing from a hit makes progress (runframe.go). It is a
+	// one-shot: ArmContinue sets it, the first RunFrame instruction consumes it.
+	continueFirst bool
+	// gateStops is whether any stop condition was armed when the current gated frame began
+	// (gate.go), so GateAfter checks conditions only when there are some.
+	gateStops bool
+
+	// syms is the names of the program, owned by the machine and shared across its surfaces
+	// (core.go). views is the variables being shown (views.go). symVersion is the syms version
+	// the views were last resolved against, so a table change is noticed on the next use.
+	syms       *Symbols
+	symVersion uint64
+	views      []*ViewGroup
 }
 
-// NewEngine makes an engine over a machine view. tgt selects the Z80 or Z80N
-// decoding for disassembly (a Next machine passes TargetZ80N).
-func NewEngine(m MachineView, tgt disasm.Target) *Engine {
+// NewEngine makes an engine over a machine view, sharing the machine's symbol set (one table
+// per machine). tgt selects the Z80 or Z80N decoding for disassembly (a Next machine passes
+// TargetZ80N).
+func NewEngine(m MachineView, syms *Symbols, tgt disasm.Target) *Engine {
+	if syms == nil {
+		syms = NewSymbols()
+	}
 	return &Engine{
-		m:   m,
-		bps: make(map[uint16]Breakpoint),
-		tgt: tgt,
+		m:    m,
+		bps:  make(map[uint16]Breakpoint),
+		tgt:  tgt,
+		syms: syms,
 	}
 }
 
@@ -119,13 +142,15 @@ func (e *Engine) Disasm(addr uint16, count int) []Instruction {
 			cur++
 			continue
 		}
+		label, _ := e.Label(ins.Address)
 		out = append(out, Instruction{
 			Addr:      ins.Address,
 			Bytes:     ins.Bytes,
 			Mnemonic:  ins.Mnemonic,
-			Operands:  ins.Operands,
+			Operands:  e.namedOperands(ins),
 			Length:    ins.Length,
 			Undefined: ins.Undefined,
+			Label:     label,
 		})
 		if ins.Length <= 0 {
 			cur++ // defensive: never fail to advance

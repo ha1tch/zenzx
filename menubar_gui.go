@@ -105,17 +105,19 @@ const (
 type dialogKind int
 
 const (
-	dialogDisk         dialogKind = iota // Floppy Disk > Load Disk...
-	dialogOpenFile                       // File > Open...
-	dialogInsertCard                     // SD Card > Insert Card Image...
-	dialogNewCard                        // SD Card > New Empty Card: names the new image
-	dialogSaveSnapshot                   // Snapshot > Save As: names the snapshot file
-	dialogLoadSnapshot                   // Snapshot > Load Snapshot...: chooses the snapshot file
-	dialogSaveMulti                      // Snapshot > Save Multisnapshot...: names the multisnapshot file
-	dialogLoadMulti                      // Snapshot > Load Multisnapshot...: chooses it
-	dialogExportBrowse                   // File > Export...: the Browse button's file browser, whose folder and name go into the form
-	dialogChooseCard                     // the cards of a snapshot: chooses the file of one that is not to be found
-	dialogLoadTape                       // Tape > Load Tape...: chooses the tape file
+	dialogDisk            dialogKind = iota // Floppy Disk > Load Disk...
+	dialogOpenFile                          // File > Open...
+	dialogInsertCard                        // SD Card > Insert Card Image...
+	dialogNewCard                           // SD Card > New Empty Card: names the new image
+	dialogSaveSnapshot                      // Snapshot > Save As: names the snapshot file
+	dialogLoadSnapshot                      // Snapshot > Load Snapshot...: chooses the snapshot file
+	dialogSaveMulti                         // Snapshot > Save Multisnapshot...: names the multisnapshot file
+	dialogLoadMulti                         // Snapshot > Load Multisnapshot...: chooses it
+	dialogExportBrowse                      // File > Export...: the Browse button's file browser, whose folder and name go into the form
+	dialogChooseCard                        // the cards of a snapshot: chooses the file of one that is not to be found
+	dialogLoadTape                          // Tape > Load Tape...: chooses the tape file
+	dialogWriteDZRPConfig                   // Developer > Write DeZog config...: the project folder
+	dialogOpenInVSCode                      // Developer > Open in VS Code...: the same, then VS Code opens it
 )
 
 // bar index constants -- Custom ROM (barCustomROM) gets dedicated handling
@@ -211,6 +213,20 @@ type appMenuBar struct {
 	tapeDeck tapeDeckPlace
 	// tapeCassette is the size of its cassette: small by default.
 	tapeCassette tapeCassetteSize
+	// hudColours is the highlighting of the debugger's transcript (hud_highlight_gui.go): a
+	// flavour of its palette, or off. Mocha by default.
+	hudColours hudColours
+	// hudLineGap is the room added between the lines of the debugger's transcript, in pixels:
+	// 0 by default.
+	hudLineGap int
+	// hudRunBudget is the most instructions, in millions, that the debugger's run executes
+	// before it stops by itself: 20 by default.
+	hudRunBudget int
+	// vscodeCommand is the command Developer > Open in VS Code... runs, with -n and the project
+	// folder after it: "code" by default, or the instance the person set (settings.json
+	// vscodeCommand, or -vscode for one run; the switch is not saved).
+	vscodeCommand string
+	vscodeFlag    bool // -vscode was given: vscodeCommand is this run's, not the setting's
 	// escape is the saved Escape key setting, which the Preferences window changes. escapeFlag
 	// is the -escape switch of this session, if one was given: it wins until the window changes
 	// the setting, and it is never written to the settings file.
@@ -258,7 +274,7 @@ type appMenuBar struct {
 	nextCard2   string
 
 	// logoMenu is the dropdown of the rainbow (Spectrum theme) / ZSP logo (Dark/Light)
-	// decoration on the right of the bar: the Help menu, in titled sections -- the bar's
+	// decoration on the right of the bar: the Help and Tools menu, in titled sections -- the bar's
 	// own preferences, help and about, and the developer tools. The decoration is not a
 	// bar label, so the menu is opened by hand (openLogoMenu), but it is made from a
 	// menuSpec like every other. logoSpec is that spec while the menu is open.
@@ -281,7 +297,7 @@ type appMenuBar struct {
 	toolbarOn  bool
 	toolbarT   float32
 	toolbarCur []toolbarItem
-	// overflowOpen is true while logoMenu is the toolbar's overflow menu and not the Help menu.
+	// overflowOpen is true while logoMenu is the toolbar's overflow menu and not the Help and Tools menu.
 	overflowOpen bool
 	// tipKey is what the pointer is over that has a hover hint, and tipAt when it got there.
 	tipKey string
@@ -291,8 +307,12 @@ type appMenuBar struct {
 	prefsHand bool
 	logoSpec  menuSpec
 	// openDebugger, set by the host, opens the debugger HUD (hud_gui.go) on the front
-	// machine; nil while there is no debugger, which leaves the Developer item disabled.
+	// machine, or closes it when it is open; nil while there is no debugger, which leaves
+	// the Developer item disabled.
 	openDebugger func()
+	// toggleWatches, set by the host with it, shows the debugger's Watches window
+	// (watches_gui.go) or sends it away.
+	toggleWatches func()
 	// savedFixed is the fixed-bar choice the settings file holds, so that the file is
 	// written when the choice changes however it changed, and not otherwise.
 	savedFixed bool
@@ -521,6 +541,10 @@ func newAppMenuBar(zx *ZenZX, romDir string, initialTheme zenui.ThemeName, initi
 		snapshotPlay:        initialSettings.SnapshotStartAction() == "play",
 		tapeDeck:            parseTapeDeckPlace(initialSettings.TapeDeckWord(), tapeDeckTop),
 		tapeCassette:        parseTapeCassetteSize(initialSettings.TapeCassetteWord(), cassetteBig),
+		hudColours:          parseHudColours(initialSettings.DebugColoursWord(), hudColoursMocha),
+		hudLineGap:          initialSettings.DebugLineGapPixels(),
+		hudRunBudget:        initialSettings.DebugBudgetMillions(),
+		vscodeCommand:       initialSettings.VSCodeCommandLine(),
 		escape:              initialEscape,
 		microdigitalPT:      initialSettings.MicrodigitalWord() == "portuguese",
 		settingsPath:        settingsPath,
@@ -757,7 +781,7 @@ func (b *appMenuBar) modalOpen() bool {
 	return b.diskDialog != nil || b.exportAsk != nil || b.activeModal != nil || b.nextSetup != nil || b.cards != nil || b.snaps != nil || b.shots != nil || b.tapes != nil || b.replaceAsk != nil || b.cardsAsk != nil || b.bin != nil || b.disks != nil || b.prefs != nil
 }
 
-// closeMenus closes every dropdown of the bar, the Help menu included, and abandons a
+// closeMenus closes every dropdown of the bar, the Help and Tools menu included, and abandons a
 // Custom ROM pick that was waiting for its bank.
 func (b *appMenuBar) closeMenus() {
 	b.widget.Close()
@@ -766,7 +790,7 @@ func (b *appMenuBar) closeMenus() {
 }
 
 // enforceSingleSurface is the rule that the bar shows one thing at a time: a window or
-// dialog has the frame to itself, so no dropdown stays open under it, and the Help menu
+// dialog has the frame to itself, so no dropdown stays open under it, and the Help and Tools menu
 // and a bar dropdown are never both open. Update runs it first thing each frame, whichever
 // path opened what -- the opening paths do not each have to remember to close the others.
 func (b *appMenuBar) enforceSingleSurface() {
@@ -869,7 +893,7 @@ const zenZXHomepageURL = "https://ha1tch.github.io/zsp/projects/zenzx"
 // real browser, which then kept the test run from ending.
 var openURL = rl.OpenURL
 
-// helpSpec is the Help menu, in sections: help and about, and the developer tools. (The
+// helpSpec is the Help and Tools menu, in sections: help and about, and the developer tools. (The
 // bar's preferences are File > Preferences.) Each section opens with a title. The Developer item is a submenu so
 // that more tools can join the debugger there.
 func (b *appMenuBar) helpSpec() menuSpec {
@@ -886,6 +910,16 @@ func (b *appMenuBar) helpSpec() menuSpec {
 		menuTitle("Tools"),
 		{label: "Developer", sub: menuSpec{
 			{label: "Debugger", disabled: b.openDebugger == nil, run: func(*ZenZX) { b.openDebugger() }},
+			{label: "Watches", disabled: b.toggleWatches == nil, run: func(*ZenZX) { b.toggleWatches() }},
+			menuSep(),
+			// The DeZog (VS Code) configuration for the running machines, when -dzrp is on: to the
+			// clipboard, or merged into a project's .vscode/launch.json.
+			{label: "Copy DeZog config", disabled: DZRPLaunchConfig() == "", run: func(zx *ZenZX) {
+				rl.SetClipboardText(DZRPLaunchConfig())
+				zx.notice("DeZog configuration copied: paste it into .vscode/launch.json")
+			}},
+			{label: "Write DeZog config...", disabled: DZRPLaunchConfig() == "", run: func(*ZenZX) { b.openWriteDZRPConfigDialog() }},
+			{label: "Open in VS Code...", disabled: DZRPLaunchConfig() == "", run: func(*ZenZX) { b.openInVSCodeDialog() }},
 		}},
 	}
 }
@@ -914,7 +948,7 @@ func (b *appMenuBar) openFileDialog() {
 	b.dialogKind, b.fileDlg = dialogOpenFile, fileDlgOpen
 }
 
-// openLogoMenu opens the Help menu, anchored at the burger button. Whatever else of the
+// openLogoMenu opens the Help and Tools menu, anchored at the burger button. Whatever else of the
 // bar is open is closed first: one menu at a time (closeMenus).
 func (b *appMenuBar) openLogoMenu(screenW int) {
 	b.closeMenus()
@@ -925,7 +959,7 @@ func (b *appMenuBar) openLogoMenu(screenW int) {
 	hb := b.helpButton(screenW)
 	b.logoSpec = b.helpSpec()
 	b.overflowOpen = false
-	// The Help menu sits at the right edge, so a submenu has no room on its right: zenui
+	// The Help and Tools menu sits at the right edge, so a submenu has no room on its right: zenui
 	// opens it to the left of the row, beside the menu rather than over it.
 	b.logoMenu = zenui.NewMenu(zenui.MenuConfig{
 		Items:  b.logoSpec.items(),
@@ -978,6 +1012,10 @@ func (b *appMenuBar) currentSettings(zx *ZenZX) *settingsconfig.Settings {
 		SnapshotStart: snapshotStartWord(b.snapshotPlay),
 		TapeDeck:      b.tapeDeck.String(),
 		TapeCassette:  b.tapeCassette.String(),
+		DebugColours:  b.hudColours.String(),
+		DebugLineGap:  b.hudLineGap,
+		DebugBudget:   b.hudRunBudget,
+		VSCodeCommand: b.savedVSCodeCommand(),
 		Escape:        b.escape.String(),
 		Microdigital:  microdigitalWord(b.microdigitalPT),
 
@@ -1049,7 +1087,7 @@ func (b *appMenuBar) saveSettings(zx *ZenZX) {
 	}
 }
 
-// handleLogoMenuResult carries out a choice from the Help menu: the row at index, or at
+// handleLogoMenuResult carries out a choice from the Help and Tools menu: the row at index, or at
 // sub within the row's submenu. A title, a divider and a disabled row are never carried
 // out, whatever the index.
 func (b *appMenuBar) handleLogoMenuResult(zx *ZenZX, index, sub int) {
@@ -1632,6 +1670,12 @@ func (b *appMenuBar) acceptDialog(zx *ZenZX, path string) {
 		return
 	case dialogSaveMulti:
 		b.saveMultiSnapshotAt(zx, path)
+		return
+	case dialogWriteDZRPConfig:
+		b.writeDZRPConfigChosen(zx, path)
+		return
+	case dialogOpenInVSCode:
+		b.openInVSCodeChosen(zx, path)
 		return
 	case dialogLoadMulti:
 		b.loadMultiSnapshotAt(zx, path)

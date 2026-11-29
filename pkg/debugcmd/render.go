@@ -21,12 +21,16 @@ func RenderRegs(r debug.Regs) string {
 }
 
 // RenderDisasm formats a run of instructions: address, raw bytes, mnemonic
-// and operands, aligned.
+// and operands, aligned. An instruction whose address has a name has the name
+// on a line of its own before it, as a label is written in a listing.
 func RenderDisasm(ins []debug.Instruction) string {
 	var b strings.Builder
 	for i, in := range ins {
 		if i > 0 {
 			b.WriteByte('\n')
+		}
+		if in.Label != "" {
+			fmt.Fprintf(&b, " %s:\n", in.Label)
 		}
 		raw := make([]string, 0, len(in.Bytes))
 		for _, by := range in.Bytes {

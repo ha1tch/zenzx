@@ -154,7 +154,7 @@ func TestHelpButtonAndLogoGrowWithTheStrip(t *testing.T) {
 		t.Fatalf("the usual strip, %d high: the button is %v and the hot zone %d high", usual, button, zone.H)
 	}
 	if logoX+0 >= button.X {
-		t.Errorf("the logo starts at %d, not left of the Help button at %d", logoX, button.X)
+		t.Errorf("the logo starts at %d, not left of the Help and Tools button at %d", logoX, button.X)
 	}
 
 	b.barK = 3 // the largest text: the strip grows to hold it

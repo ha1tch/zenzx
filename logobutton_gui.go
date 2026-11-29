@@ -10,9 +10,9 @@ import (
 )
 
 // The states of a button at the ends of the bar (barbuttons_gui.go): the toolbar button at the
-// left, and the Help button, the burger, at the right. At rest it is a rounded rectangle with its
+// left, and the Help and Tools button, the burger, at the right. At rest it is a rounded rectangle with its
 // picture; under the pointer it is lighter; and while it is in use (the toolbar showing, the
-// Help menu open) it is pressed in, darker. The logo between the labels and the burger is
+// Help and Tools menu open) it is pressed in, darker. The logo between the labels and the burger is
 // only a picture: it is not a button, and the pointer does nothing over it.
 
 type logoButtonState int

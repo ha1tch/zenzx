@@ -4,6 +4,19 @@
   "font": "Spleen",
   "fontZoom": 3,
   "displayScale": 3,
-  "fixedMenuBar": true,
-  "escape": "off"
+  "fixedMenuBar": false,
+  "dock": true,
+  "multi": true,
+  "stopAnimation": true,
+  "tapeAutoload": true,
+  "drop": "ask",
+  "dropShift": "run",
+  "snapshotStart": "paused",
+  "tapeDeck": "top",
+  "tapeCassette": "big",
+  "escape": "off",
+  "microdigital": "spanish",
+  "debuggerColours": "macchiato",
+  "debuggerLineGap": 7,
+  "debuggerRunBudget": 20
 }

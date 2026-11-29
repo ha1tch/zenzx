@@ -68,7 +68,7 @@ func (r testDrawRecorder) ClipEnd()                          {}
 
 // The buttons at the ends of the bar, and the toolbar, are tested in barbuttons_gui_test.go.
 
-// helpRow is the index of the row labelled label in the Help menu that is open, found by
+// helpRow is the index of the row labelled label in the Help and Tools menu that is open, found by
 // the label so that the tests do not depend on where the section titles put it.
 func helpRow(t *testing.T, b *appMenuBar, label string) int {
 	t.Helper()
@@ -77,7 +77,7 @@ func helpRow(t *testing.T, b *appMenuBar, label string) int {
 			return i
 		}
 	}
-	t.Fatalf("the Help menu has no %q row", label)
+	t.Fatalf("the Help and Tools menu has no %q row", label)
 	return -1
 }
 
@@ -122,13 +122,18 @@ func TestOpenLogoMenuIsInTitledSections(t *testing.T) {
 		"[Tools]", "Developer",
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
-		t.Errorf("the Help menu is\n  %v\nwant\n  %v", got, want)
+		t.Errorf("the Help and Tools menu is\n  %v\nwant\n  %v", got, want)
 	}
 
-	// Developer holds the debugger; with no debugger wired it is there but disabled.
+	// Developer holds the debugger and its Watches window, then the DeZog configuration rows;
+	// with no debugger wired and -dzrp off they are all there but disabled.
 	dev := items[helpRow(t, b, "Developer")]
-	if len(dev.SubItems) != 1 || dev.SubItems[0].Label != "Debugger" || !dev.SubItems[0].Disabled {
-		t.Errorf("Developer's submenu = %+v, want one disabled Debugger row", dev.SubItems)
+	if len(dev.SubItems) != 6 || dev.SubItems[0].Label != "Debugger" || !dev.SubItems[0].Disabled ||
+		dev.SubItems[1].Label != "Watches" || !dev.SubItems[1].Disabled || !dev.SubItems[2].Separator ||
+		dev.SubItems[3].Label != "Copy DeZog config" || !dev.SubItems[3].Disabled ||
+		dev.SubItems[4].Label != "Write DeZog config..." || !dev.SubItems[4].Disabled ||
+		dev.SubItems[5].Label != "Open in VS Code..." || !dev.SubItems[5].Disabled {
+		t.Errorf("Developer's submenu = %+v, want disabled Debugger, Watches and DeZog rows", dev.SubItems)
 	}
 }
 
@@ -140,16 +145,21 @@ func TestDeveloperDebuggerOpensTheDebugger(t *testing.T) {
 	}
 	defer b.text.Unload()
 
-	opened := 0
+	opened, watches := 0, 0
 	b.openDebugger = func() { opened++ }
+	b.toggleWatches = func() { watches++ }
 	b.openLogoMenu(800)
 	dev := helpRow(t, b, "Developer")
-	if sub := b.logoMenu.Items()[dev].SubItems; len(sub) != 1 || sub[0].Disabled {
-		t.Fatalf("with a debugger wired the Debugger row should be enabled: %+v", sub)
+	if sub := b.logoMenu.Items()[dev].SubItems; len(sub) != 6 || sub[0].Disabled || sub[1].Disabled {
+		t.Fatalf("with a debugger wired the Debugger and Watches rows should be enabled: %+v", sub)
 	}
 	b.handleLogoMenuResult(zx, dev, 0)
-	if opened != 1 {
-		t.Errorf("Developer > Debugger opened the debugger %d times, want 1", opened)
+	if opened != 1 || watches != 0 {
+		t.Errorf("Developer > Debugger opened the debugger %d times and the watches %d, want 1 and 0", opened, watches)
+	}
+	b.handleLogoMenuResult(zx, dev, 1)
+	if opened != 1 || watches != 1 {
+		t.Errorf("Developer > Watches: debugger %d, watches %d, want 1 and 1", opened, watches)
 	}
 	// Titles, dividers and the Developer row itself do nothing.
 	b.handleLogoMenuResult(zx, 0, -1)
@@ -365,7 +375,7 @@ func TestHelpMenuAlwaysRightAlignedWithTheHelpButton(t *testing.T) {
 	}
 	defer b.text.Unload()
 
-	// The menu hangs from the Help button, whose right edge is a pad in from the window's.
+	// The menu hangs from the Help and Tools button, whose right edge is a pad in from the window's.
 	rightMargin := logoButtonPadFor(b.stripH())
 	for _, screenW := range []int{500, 800, 1600, 3000} {
 		b.openLogoMenu(screenW)
@@ -404,7 +414,7 @@ func (s *textSpy) DrawText(text string, x, y, scale int, _ zenui.Colour) {
 	s.at[text] = zenui.Rect{X: x, Y: y, W: s.TextWidth(text, scale), H: s.LineHeight(scale)}
 }
 
-// The Help menu is at the window's right edge, so its Developer submenu has no room on
+// The Help and Tools menu is at the window's right edge, so its Developer submenu has no room on
 // the right: it opens to the left of the menu, beside it, and none of the menu is covered.
 func TestHelpSubmenuOpensToTheLeftWithoutCoveringTheMenu(t *testing.T) {
 	zx := testZX()

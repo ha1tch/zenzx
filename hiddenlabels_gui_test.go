@@ -33,7 +33,7 @@ func barLabels(b *appMenuBar) []string {
 	return out
 }
 
-// In a window too narrow for all the labels, those that would run under the Help button are not
+// In a window too narrow for all the labels, those that would run under the Help and Tools button are not
 // drawn, and the pointer over where they would be does nothing; in a wide one every label is
 // drawn and the pointer is left as it is.
 func TestLabelsUnderTheHelpButtonAreHidden(t *testing.T) {
@@ -63,7 +63,7 @@ func TestLabelsUnderTheHelpButtonAreHidden(t *testing.T) {
 	}
 
 	// Narrower and narrower: the labels drawn are always the first ones, in order, and each ends
-	// before the Help button; the pointer is masked from where the first hidden one starts.
+	// before the Help and Tools button; the pointer is masked from where the first hidden one starts.
 	hid := false
 	for w := 900; w >= 200; w -= 25 {
 		got := drawAt(w)

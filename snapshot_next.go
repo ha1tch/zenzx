@@ -45,38 +45,15 @@ func (zx *ZenZX) saveNextSnapshot(filename string, metadata *SnapshotMetadata) e
 		return fmt.Errorf("saving the Next: %w", err)
 	}
 
-	header := SnapshotHeader{
-		Version:   CurrentSnapshotVersion,
-		Flags:     FlagNext | FlagHasMetadata,
-		Timestamp: uint64(time.Now().Unix()),
-		Model:     snapshotModelNext,
-	}
-	copy(header.Magic[:], SnapshotMagic)
-
-	var image bytes.Buffer
-	if err := binary.Write(&image, binary.LittleEndian, header); err != nil {
-		return fmt.Errorf("writing header: %w", err)
-	}
-	// the cards come first, so that a load that refuses them has not touched the machine's state
-	cards, notes := zx.cardChunk()
-	if cards != nil {
-		if err := binary.Write(&image, binary.LittleEndian, ChunkHeader{ID: ChunkCards, Size: uint32(len(cards))}); err != nil {
-			return fmt.Errorf("writing the cards: %w", err)
-		}
-		image.Write(cards)
-	}
-	if err := binary.Write(&image, binary.LittleEndian, ChunkHeader{ID: ChunkNext, Size: uint32(len(blob))}); err != nil {
-		return fmt.Errorf("writing the Next's chunk: %w", err)
-	}
-	image.Write(blob)
-	if err := binary.Write(&image, binary.LittleEndian, ChunkHeader{ID: ChunkEnd}); err != nil {
-		return fmt.Errorf("writing end marker: %w", err)
+	image, notes, err := zx.nextSnapshotImageFrom(blob)
+	if err != nil {
+		return err
 	}
 
 	metadata.Checksums["next"] = calculateChecksum(blob)
 	metadata.ChunkSizes["next"] = len(blob)
 
-	if err := os.WriteFile(filename, image.Bytes(), 0o644); err != nil {
+	if err := os.WriteFile(filename, image, 0o644); err != nil {
 		return fmt.Errorf("writing to file: %w", err)
 	}
 	metaFilename := strings.TrimSuffix(filename, ".zxs") + ".json"
@@ -94,6 +71,52 @@ func (zx *ZenZX) saveNextSnapshot(filename string, metadata *SnapshotMetadata) e
 		}
 	}
 	return nil
+}
+
+// nextSnapshotImage builds a Next's .zxs image in memory (header, cards, the Next chunk, end
+// marker), for CMD_READ_STATE. It is saveNextSnapshot without the file, the sidecar or the toasts.
+func (zx *ZenZX) nextSnapshotImage() ([]byte, error) {
+	blob, err := zx.NextStateBytes()
+	if err != nil {
+		return nil, fmt.Errorf("saving the Next: %w", err)
+	}
+	image, _, err := zx.nextSnapshotImageFrom(blob)
+	return image, err
+}
+
+// nextSnapshotImageFrom assembles the Next image bytes around an already-captured state blob,
+// returning the image and the card notes. Both saveNextSnapshot (which then writes the file and
+// the sidecar) and nextSnapshotImage share it, so the image format cannot drift between a file
+// save and a READ_STATE.
+func (zx *ZenZX) nextSnapshotImageFrom(blob []byte) ([]byte, []string, error) {
+	header := SnapshotHeader{
+		Version:   CurrentSnapshotVersion,
+		Flags:     FlagNext | FlagHasMetadata,
+		Timestamp: uint64(time.Now().Unix()),
+		Model:     snapshotModelNext,
+	}
+	copy(header.Magic[:], SnapshotMagic)
+
+	var image bytes.Buffer
+	if err := binary.Write(&image, binary.LittleEndian, header); err != nil {
+		return nil, nil, fmt.Errorf("writing header: %w", err)
+	}
+	// the cards come first, so that a load that refuses them has not touched the machine's state
+	cards, notes := zx.cardChunk()
+	if cards != nil {
+		if err := binary.Write(&image, binary.LittleEndian, ChunkHeader{ID: ChunkCards, Size: uint32(len(cards))}); err != nil {
+			return nil, nil, fmt.Errorf("writing the cards: %w", err)
+		}
+		image.Write(cards)
+	}
+	if err := binary.Write(&image, binary.LittleEndian, ChunkHeader{ID: ChunkNext, Size: uint32(len(blob))}); err != nil {
+		return nil, nil, fmt.Errorf("writing the Next's chunk: %w", err)
+	}
+	image.Write(blob)
+	if err := binary.Write(&image, binary.LittleEndian, ChunkHeader{ID: ChunkEnd}); err != nil {
+		return nil, nil, fmt.Errorf("writing end marker: %w", err)
+	}
+	return image.Bytes(), notes, nil
 }
 
 // loadNextChunk puts the state in a ChunkNext over this machine, which is a Next, and makes what

@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/ha1tch/zen80/z80"
+	"github.com/ha1tch/zenzx/pkg/debug"
 )
 
 // ============================================================================
@@ -257,6 +258,23 @@ type ZenZX struct {
 	// shots is what the machine's screenshots have under way: the GIF being recorded and the
 	// ones that finished (screenshot_gif.go).
 	shots shotState
+
+	// syms is the machine's symbol table, shared by every debugger surface over it (the HUD,
+	// zendbg, a script). Made on first use through Symbols(); see debugview.go.
+	syms *debug.Symbols
+
+	// engine is the machine's debug engine, one per machine and shared by every surface over it:
+	// the HUD, the DZRP/DZENRP transport, and a script all drive the same breakpoints, watches and
+	// views, so a watch a remote client sets shows in the HUD and is saved with the session. Made
+	// on first use through Engine(); see engine_zx.go.
+	engine *debug.Engine
+	// debugHeld is set when the engine's gate stopped the machine inside a frame (debugstop.go):
+	// a breakpoint, a watch or a stop condition fired while the machine was running under the
+	// window, a script or a remote debugger. A held machine runs no frame until something
+	// resumes it (ResumeDebug) -- the debugger closing, a script's resume, a CONTINUE. debugStop
+	// is why, for whoever asks (TakeDebugStop).
+	debugHeld bool
+	debugStop debug.StopReason
 }
 
 func NewZenZX(audioBackend AudioBackend) *ZenZX {
@@ -598,8 +616,16 @@ func (zx *ZenZX) Reset() {
 }
 
 func (zx *ZenZX) RunFrame() {
-	if zx.paused {
+	if zx.paused || zx.debugHeld {
 		return
+	}
+	// The engine's gate: with anything armed, every instruction of this frame is checked
+	// (debugstop.go); with nothing armed the frame runs as it always did.
+	gate := zx.engine
+	if gate != nil && gate.Armed() {
+		gate.BeginGatedFrame()
+	} else {
+		gate = nil
 	}
 	if zx.auto != nil {
 		zx.autorunStep() // autorun.go
@@ -638,12 +664,25 @@ func (zx *ZenZX) RunFrame() {
 
 	for frameCycles < zx.interruptLength && zx.running {
 		zx.checkAMXInterrupt()
+		pc := zx.cpu.PC
+		if gate != nil {
+			if r, ok := gate.GateBefore(pc); ok {
+				zx.holdForDebug(r)
+				return
+			}
+		}
 		cycles := zx.stepCPU()
 		frameCycles += cycles
 		zx.cycleCount += cycles
 		cycleUpdateCounter += cycles
 		if zx.tape != nil {
 			zx.tape.Tick(cycles)
+		}
+		if gate != nil {
+			if r, ok := gate.GateAfter(pc); ok {
+				zx.holdForDebug(r)
+				return
+			}
 		}
 	}
 
@@ -656,10 +695,23 @@ func (zx *ZenZX) RunFrame() {
 
 	for frameCycles < zx.cyclesPerFrame && zx.running {
 		zx.checkAMXInterrupt()
+		pc := zx.cpu.PC
+		if gate != nil {
+			if r, ok := gate.GateBefore(pc); ok {
+				zx.holdForDebug(r)
+				return
+			}
+		}
 		cycles := zx.stepCPU()
 		frameCycles += cycles
 		zx.cycleCount += cycles
 		cycleUpdateCounter += cycles
+		if gate != nil {
+			if r, ok := gate.GateAfter(pc); ok {
+				zx.holdForDebug(r)
+				return
+			}
+		}
 		if zx.io.nextLineInt.on {
 			zx.lineInterrupt(frameCycles) // the Next's line interrupt: nextlineint.go
 		}

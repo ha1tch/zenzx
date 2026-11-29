@@ -258,10 +258,10 @@ func TestOpeningTheHelpMenuClosesADropdown(t *testing.T) {
 	openADropdown(t, b)
 	b.openLogoMenu(800)
 	if b.widget.Active() {
-		t.Error("a bar dropdown stayed open under the Help menu")
+		t.Error("a bar dropdown stayed open under the Help and Tools menu")
 	}
 	if b.logoMenu == nil {
-		t.Error("the Help menu did not open")
+		t.Error("the Help and Tools menu did not open")
 	}
 }
 
@@ -279,29 +279,29 @@ func TestEnforceSingleSurface(t *testing.T) {
 	b.activeModal = newHelpModal()
 	b.enforceSingleSurface()
 	if b.widget.Active() || b.logoMenu != nil {
-		t.Errorf("under a window: dropdown open=%v, Help menu open=%v", b.widget.Active(), b.logoMenu != nil)
+		t.Errorf("under a window: dropdown open=%v, Help and Tools menu open=%v", b.widget.Active(), b.logoMenu != nil)
 	}
 	if b.activeModal == nil || !b.Active() {
 		t.Error("the window itself must stay")
 	}
 	b.activeModal = nil
 
-	// The Help menu and a dropdown are never both open.
+	// The Help and Tools menu and a dropdown are never both open.
 	openADropdown(t, b)
 	b.logoMenu = zenui.NewMenu(zenui.MenuConfig{Items: b.helpSpec().items()})
 	b.enforceSingleSurface()
 	if b.widget.Active() {
-		t.Error("a dropdown stayed open beside the Help menu")
+		t.Error("a dropdown stayed open beside the Help and Tools menu")
 	}
 	if b.logoMenu == nil {
-		t.Error("the Help menu was closed instead of the dropdown")
+		t.Error("the Help and Tools menu was closed instead of the dropdown")
 	}
 	// And the Custom ROM two-step is not left half done.
 	b.bankMode, b.pendingROM = true, "x.rom"
 	openADropdown(t, b)
 	b.enforceSingleSurface()
 	if b.bankMode || b.pendingROM != "" {
-		t.Error("a Custom ROM pick was left waiting for its bank under the Help menu")
+		t.Error("a Custom ROM pick was left waiting for its bank under the Help and Tools menu")
 	}
 }
 
@@ -374,6 +374,6 @@ func TestEveryDispatchedMenuHasOneActionPerRow(t *testing.T) {
 		a(zx) // none may panic
 	}
 	if spec := b.helpSpec(); len(spec.items()) != len(spec.actions()) {
-		t.Error("the Help menu's items and actions differ")
+		t.Error("the Help and Tools menu's items and actions differ")
 	}
 }

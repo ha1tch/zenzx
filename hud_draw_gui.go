@@ -22,7 +22,7 @@ var transportSprites = map[string][16]string{
 		"0700/0700", "0600/0600", "0000/0000", "0000/0000",
 	},
 	// rewind is two triangles pointing left, for the tape deck (tapedeck_gui.go); the
-	// debugger's row (transportOrder) has no rewind.
+	// debugger's row (hudButtons, hud_gui.go) has no rewind.
 	"rewind": {
 		"0000/0000", "0000/0000", "0204/0204", "060c/060c", "0e1c/0e1c", "1e3c/1e3c",
 		"3e7c/3e7c", "7efc/7efc", "7efc/7efc", "3e7c/3e7c", "1e3c/1e3c", "0e1c/0e1c",
@@ -55,9 +55,6 @@ var transportSprites = map[string][16]string{
 		"0ff0/0ff0", "0000/0000", "0000/0000", "0000/0000",
 	},
 }
-
-// transportOrder is the left-to-right button order.
-var transportOrder = []string{"play", "pause", "step", "run", "stop"}
 
 // parseTransportSprites parses every transport sprite once, reusing
 // dockicon_gui.go's parseIcon. A sprite that fails to parse is simply absent
@@ -95,9 +92,9 @@ func (h *debugHUD) drawSprite(icon [16]iconRow, x, y, s int, ink zenui.Colour) {
 
 // Draw renders the HUD over the current frame: a dim backdrop, a panel with
 // the transport button row, the scrollback pane and the input line. screenW
-// and screenH are the current framebuffer size in device pixels. It returns
-// the button rectangles so the host can hit-test clicks (kept simple: the HUD
-// also accepts the keyboard commands the buttons stand for).
+// and screenH are the current framebuffer size in device pixels. The buttons
+// are where buttonRects says, which is also where UpdatePointer looks for the
+// pointer; the transcript's lines are coloured by drawLine.
 func (h *debugHUD) Draw(screenW, screenH int) {
 	if !h.Visible() {
 		return
@@ -153,24 +150,34 @@ func (h *debugHUD) Draw(screenW, screenH int) {
 		}
 	}
 
-	pad := 12
+	pad := hudPad
 	scale := 2 // text scale
-	lineH := h.renderer.LineHeight(scale)
+	// textH is a line of text, and lineH what the transcript advances by from one line to the
+	// next: the text and the room the Line spacing setting adds.
+	textH := h.renderer.LineHeight(scale)
+	lineH := textH + h.lineGap
 
-	// Transport button row along the panel top.
-	btnScale := 2
-	btnPx := 16 * btnScale
-	btnGap := 10
+	// The row of buttons along the panel top (hudButtons): each a face with its picture, the
+	// face lighter under the pointer.
+	btnPx := 16 * hudBtnScale
+	btnGap := hudBtnGap
 	bx := pad
 	by := panelY + pad
-	for _, name := range transportOrder {
-		icon, ok := h.sprites[name]
-		if ok {
-			// A subtle button cell behind the glyph.
-			h.renderer.FillRect(zenui.Rect{X: bx - 3, Y: by - 3, W: btnPx + 6, H: btnPx + 6}, th.Button)
-			h.drawSprite(icon, bx, by, btnScale, th.ButtonText)
+	for i, face := range h.buttonRects(screenH) {
+		b := hudButtons[i]
+		col := th.Button
+		if h.hotButton == b.sprite {
+			col = th.ButtonHot
 		}
-		bx += btnPx + btnGap
+		h.renderer.FillRect(face, col)
+		if icon, ok := h.sprites[b.sprite]; ok {
+			// the picture's own box (drawSprite draws from its corner), in the middle of the face
+			x0, y0, x1, y1 := iconBounds(icon)
+			ix := face.X + (face.W-(x1-x0)*hudBtnScale)/2
+			iy := face.Y + (face.H-(y1-y0)*hudBtnScale)/2
+			h.drawSprite(icon, ix, iy, hudBtnScale, th.ButtonText)
+		}
+		bx = face.X + face.W - hudBtnInset + btnGap
 	}
 
 	// Caption + status to the right of the buttons: which machine is being
@@ -179,6 +186,12 @@ func (h *debugHUD) Draw(screenW, screenH int) {
 	state := "running"
 	if h.active {
 		state = "stopped"
+	}
+	// While the pointer is over a button, the status says what the button does.
+	for _, b := range hudButtons {
+		if h.hotButton == b.sprite {
+			state = b.label
+		}
 	}
 	cap := h.caption
 	if cap == "" {
@@ -189,7 +202,7 @@ func (h *debugHUD) Draw(screenW, screenH int) {
 	// marks "which machine this is" without the strong blue of SelFill. The
 	// Sinclair BDF face has no '[' ']' glyphs, so the caption carries no
 	// brackets.
-	statusY := by + (btnPx-lineH)/2
+	statusY := by + (btnPx-textH)/2
 	capText := " " + cap + "  "
 	capW := h.renderer.TextWidth(capText, scale)
 	h.renderer.DrawText(capText, bx+btnGap, statusY, scale, th.DirText)
@@ -197,7 +210,7 @@ func (h *debugHUD) Draw(screenW, screenH int) {
 
 	// Scrollback pane below the buttons.
 	textTop := by + btnPx + pad
-	avail := (panelY + panelH) - textTop - lineH - pad
+	avail := (panelY + panelH) - textTop - textH - pad
 	maxLines := avail / lineH
 	if maxLines > hudVisibleLines {
 		maxLines = hudVisibleLines
@@ -208,12 +221,12 @@ func (h *debugHUD) Draw(screenW, screenH int) {
 	}
 	y := textTop
 	for _, ln := range h.cur.scroll[start:] {
-		h.renderer.DrawText(ln, pad, y, scale, th.Text)
+		h.drawLine(ln, pad, y, scale, th.Text)
 		y += lineH
 	}
 
 	// Input line at the panel bottom, with a blinking caret.
-	inputY := panelY + panelH - lineH - pad/2
+	inputY := panelY + panelH - textH - pad/2
 	caret := ""
 	if time.Now().UnixMilli()/500%2 == 0 { // ~1Hz blink
 		caret = "_"

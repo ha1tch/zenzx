@@ -93,7 +93,7 @@ func (f *fakeMachine) load(addr uint16, prog []byte) {
 func newEngineWith(prog []byte, at uint16) (*Engine, *fakeMachine) {
 	m := &fakeMachine{}
 	m.load(at, prog)
-	return NewEngine(m, disasm.TargetZ80), m
+	return NewEngine(m, NewSymbols(), disasm.TargetZ80), m
 }
 
 // I1: after `break A; run`, the machine stops with PC == A, the breakpoint

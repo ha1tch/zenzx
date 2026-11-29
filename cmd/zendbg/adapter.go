@@ -26,9 +26,11 @@ func (a *machineAdapter) Regs() debug.Regs {
 	r := a.v.Regs()
 	return debug.Regs{
 		A: r.A, F: r.F, B: r.B, C: r.C, D: r.D, E: r.E, H: r.H, L: r.L,
+		Ap: r.Ap, Fp: r.Fp, Bp: r.Bp, Cp: r.Cp, Dp: r.Dp, Ep: r.Ep, Hp: r.Hp, Lp: r.Lp,
 		IXH: r.IXH, IXL: r.IXL, IYH: r.IYH, IYL: r.IYL,
 		I: r.I, R: r.R,
 		SP: r.SP, PC: r.PC, WZ: r.WZ,
+		IM:   r.IM,
 		IFF1: r.IFF1, IFF2: r.IFF2, Halted: r.Halted,
 		Cycles: r.Cycles,
 	}

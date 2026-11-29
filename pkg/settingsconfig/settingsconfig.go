@@ -15,6 +15,8 @@
 // across restarts).
 package settingsconfig
 
+import "strings"
+
 // Settings is the top-level shape of settings.json.
 type Settings struct {
 	Version int `json:"version"`
@@ -81,6 +83,24 @@ type Settings struct {
 	// message. Optional like Escape, and "spanish" by default (the bit reads high, as on every
 	// other Spectrum). The -language-switch switch overrides it for one session.
 	Microdigital string `json:"microdigital,omitempty"`
+	// DebugColours is the highlighting of the assembler and the machine code in the
+	// debugger's transcript -- "off", or a dark flavour of the Catppuccin palette: "mocha",
+	// "macchiato" or "frappe". Optional like Escape, and "mocha" by default.
+	DebugColours string `json:"debuggerColours,omitempty"`
+	// DebugLineGap is the room added between the lines of the debugger's transcript, in
+	// pixels, from 0 to MaxDebugLineGap. Optional, and 0 by default: the lines as the font
+	// is drawn.
+	DebugLineGap int `json:"debuggerLineGap,omitempty"`
+	// DebugBudget is the most instructions, in millions, that the debugger's run executes
+	// before it stops by itself when nothing else stops it, from 1 to MaxDebugBudget.
+	// Optional, and DefaultDebugBudget when absent.
+	DebugBudget int `json:"debuggerRunBudget,omitempty"`
+	// VSCodeCommand is the command that opens VS Code for the debugger's "Open in VS Code"
+	// (the project folder is appended, after -n for a new window): "code" by default; a path, or
+	// a command with its own flags, for an instance that is not the one on the PATH -- for
+	// example `code --user-data-dir ~/vscode-zx --extensions-dir ~/vscode-zx/ext`. Split on
+	// spaces; a quoted part stays one word. Optional. The -vscode switch overrides it for one run.
+	VSCodeCommand string `json:"vscodeCommand,omitempty"`
 	// RecentSnapshots are the snapshots that were named (saved with Snapshot > Save As, or loaded
 	// with Load Snapshot), newest first, for the Recent Snapshots menu. The ones Save Timestamped
 	// and Quick Save make are not in it: they have menus of their own. Optional like Escape.
@@ -189,6 +209,61 @@ func (s *Settings) EscapeWord() string {
 		}
 	}
 	return "off"
+}
+
+// MaxDebugLineGap is the most DebugLineGap can be, in pixels.
+const MaxDebugLineGap = 10
+
+// DebugLineGapPixels is DebugLineGap kept within 0 and MaxDebugLineGap, and 0 with no settings.
+func (s *Settings) DebugLineGapPixels() int {
+	if s == nil {
+		return 0
+	}
+	return min(max(s.DebugLineGap, 0), MaxDebugLineGap)
+}
+
+// DefaultDebugBudget and MaxDebugBudget are what DebugBudget is when absent and the most it
+// can be, in millions of instructions. The default is the debug engine's own
+// (debug.DefaultRunBudget), which a test of the program holds it to.
+const (
+	DefaultDebugBudget = 20
+	MaxDebugBudget     = 100
+)
+
+// DebugBudgetMillions is DebugBudget with its default, kept within 1 and MaxDebugBudget.
+func (s *Settings) DebugBudgetMillions() int {
+	if s == nil || s.DebugBudget == 0 {
+		return DefaultDebugBudget
+	}
+	return min(max(s.DebugBudget, 1), MaxDebugBudget)
+}
+
+// DefaultVSCodeCommand is the VS Code command when none is set: the one on the PATH.
+const DefaultVSCodeCommand = "code"
+
+// VSCodeCommandLine is the command that opens VS Code, DefaultVSCodeCommand when none is set.
+func (s *Settings) VSCodeCommandLine() string {
+	if s == nil || strings.TrimSpace(s.VSCodeCommand) == "" {
+		return DefaultVSCodeCommand
+	}
+	return strings.TrimSpace(s.VSCodeCommand)
+}
+
+// DebugColoursWords are the words DebugColours can be, in the order the Preferences
+// window offers them.
+var DebugColoursWords = []string{"off", "mocha", "macchiato", "frappe"}
+
+// DebugColoursWord is DebugColours with its default, "mocha". A word that is not one
+// of DebugColoursWords reads as the default as well.
+func (s *Settings) DebugColoursWord() string {
+	if s != nil {
+		for _, w := range DebugColoursWords {
+			if s.DebugColours == w {
+				return w
+			}
+		}
+	}
+	return "mocha"
 }
 
 // TapeCassetteWord is TapeCassette with its default, "big".

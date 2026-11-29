@@ -1,7 +1,7 @@
 # ZenZX — known limits and dormant guards
 
-Version: 0.50.0
-Last reviewed: 2026-11-27
+Version: 0.51.1
+Last reviewed: 2026-11-28
 
 Intentional limits, invariant boundaries, and recorded decisions. Defects
 and gaps that are meant to be fixed belong in `TRACKING.md`, not here.
@@ -487,3 +487,24 @@ pointing the test at a real captured image locally.
 - **Invariant:** in the grid every tape that has a screen shows it in its thumbnail (many colours), and a tape with none, and a file that is no tape, are black with a mark; in rows the same, in small; the blocks of the chosen tape are written in the box under the list, scroll when `Tab` and Down are pressed (the box is not the same afterwards), and begin at the first block when another tape is chosen; no ink lands to the right of the dialog, with a folder name and a tape name that are far too long.
 - **Invocation:** `Xvfb :99 -screen 0 1280x1024x24 &` then `DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ZENZX_GL_TESTS=1 ZENZX_TAPES_OUT=tapes go test -run TestGLTapesWindow -v .` (a couple of seconds; `ZENZX_TAPES_OUT` keeps the pictures of the grid, the rows and the scrolled blocks)
 - **Last exercised:** 2026-11-27 env:Xvfb :99 with software OpenGL, Linux, in the sandbox -- passes; looked at: the grid, the rows and the long tape's blocks scrolled to the third. The window as the program opens it from the menu (`openTapes`, `updateTapes`) and the Load that ends it are not under test in a window.
+
+### G-36. The debugger's text is in the chosen font when it is monospaced, in a window (`TestGLDebuggerFontFollowsTheChosenFont`; hudfont_gl_test.go)
+
+- **Gate:** as G-14: `ZENZX_GL_TESTS` set, the GUI build, a display (Xvfb with software OpenGL is enough). Skipped when unset. Which face is chosen (`hudFontFor`) is tested without a window and runs by default (`TestHUDFontIsTheChosenOneWhenMonospaced`, hud_close_gui_test.go), and so is the debugger closing on `quit`.
+- **Invariant:** for each of the seven faces as the program's font, the debugger told of it (`debugHUD.SetFont`, as the host does every frame) measures, through the real glyph renderer, the cell of that face when it is monospaced and of Sinclair Narrow when it is not (Tom Thumb); two lines of as many characters are as wide as each other; telling it the same font again loads nothing; and the debugger drawn open, with a transcript of `regs`, `dis` and `mem`, has ink in its panel.
+- **Invocation:** `Xvfb :99 -screen 0 1280x1024x24 &` then `DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ZENZX_GL_TESTS=1 go test -run TestGLDebuggerFont -v .` (under a second)
+- **Last exercised:** 2026-11-28 env:Xvfb :99 with software OpenGL, Linux, in the sandbox -- passes.
+
+### G-37. The debugger's colours, its buttons and its line spacing, in a window (`TestGLDebuggerColoursAndButtons`, `TestGLDebuggerLineSpacing`; hudcolours_gl_test.go)
+
+- **Gate:** as G-14: `ZENZX_GL_TESTS` set, the GUI build, a display (Xvfb with software OpenGL is enough). Skipped when unset. How a line is cut into coloured runs (`hudSpans`), the choice and its palettes, and the buttons' places, hover and presses (`debugHUD.UpdatePointer`) are tested without a window and run by default (hud_highlight_gui_test.go), and so are the range of the line spacing, the run budget reaching the engines, and the Debugger tab of Preferences (hud_prefs_gui_test.go).
+- **Invariant:** the debugger drawn open with a disassembly (a register and a number among its operands) and a memory dump in its transcript has, with the highlighting off, none of the palette's colours in its panel, and with each of the three flavours all five of that flavour's, the text colour still there; and with the pointer over each button of the row in turn, that button's face is drawn in the lit colour and the other two are not. And with five lines in the transcript and 1, 5 and 10 pixels of line spacing, the first line stays where it is and the last is lower by four times the pixels added.
+- **Invocation:** `Xvfb :99 -screen 0 1280x1024x24 &` then `DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ZENZX_GL_TESTS=1 go test -run 'TestGLDebuggerColours|TestGLDebuggerLineSpacing' -v .` (under a second)
+- **Last exercised:** 2026-11-28 env:Xvfb :99 with software OpenGL, Linux, in the sandbox -- passes. Looked at, in the program itself under Xvfb: the three flavours and off, and the buttons pressed with the pointer.
+
+### G-38. The debugger's Watches window, in a window (`TestGLWatchesWindowIsDrawn`; watches_gl_test.go)
+
+- **Gate:** as G-14: `ZENZX_GL_TESTS` set, the GUI build, a display (Xvfb with software OpenGL is enough). Skipped when unset. What the window shows and does (the groups folding, the values following the memory, the type menu and every type it gives, dragging, the corner buttons, scrolling) is tested without a window, with a recording renderer, and runs by default (watches_gui_test.go); the views themselves, their formats and the `view` command in `pkg/debug` and `pkg/debugcmd`.
+- **Invariant:** hidden, the window leaves the ground as it was; shown with variables in two groups, its frame has the panel's, the title bar's, the headings', the names' and the values' colours in it, through the real glyph renderer, and the ground outside its frame and shadow is untouched; with its groups folded it is shorter; made small it is as high as its title and shows no values; and with the menu of a variable's type open, the menu is drawn, over the window and beyond it.
+- **Invocation:** `Xvfb :99 -screen 0 1280x1024x24 &` then `DISPLAY=:99 LIBGL_ALWAYS_SOFTWARE=1 ZENZX_GL_TESTS=1 go test -run TestGLWatchesWindow -v .` (under a second)
+- **Last exercised:** 2026-11-28 env:Xvfb :99 with software OpenGL, Linux, in the sandbox -- passes. Looked at, in the program itself under Xvfb with the 48K ROM: a symbol file read, four views in three groups, the values changing with the debugger closed, a type changed from the menu, a group folded, the window dragged.

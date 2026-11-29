@@ -8,9 +8,10 @@ import (
 )
 
 func TestParseAddr(t *testing.T) {
+	// Bare tokens are hex now (the ZX convention, the debugcore merge); # is decimal.
 	cases := map[string]uint16{
 		"0x8000": 0x8000, "0X8000": 0x8000, "$C000": 0xC000,
-		"16384": 16384, "0xFFFF": 0xFFFF, "0": 0,
+		"4000": 0x4000, "#16384": 16384, "0xFFFF": 0xFFFF, "0": 0, "%1010": 10,
 	}
 	for in, want := range cases {
 		got, err := ParseAddr(in)

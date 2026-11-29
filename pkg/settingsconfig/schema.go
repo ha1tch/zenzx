@@ -37,6 +37,10 @@ func Schema(validThemes, validFonts []string) qf.Schema {
 		Field("tapeCassette", builders.String().Enum("small", "big", "hidden")).
 		Field("escape", builders.String().Enum("off", "close", "query", "on")).
 		Field("microdigital", builders.String().Enum("spanish", "portuguese")).
+		Field("debuggerColours", builders.String().Enum(DebugColoursWords...)).
+		Field("debuggerLineGap", builders.Number().Integer().Min(0).Max(MaxDebugLineGap)).
+		Field("debuggerRunBudget", builders.Number().Integer().Min(1).Max(MaxDebugBudget)).
+		Field("vscodeCommand", builders.String()).
 		Field("recentSnapshots", builders.Array().Of(builders.String().MinLength(1)).MaxItems(100)).
 		Field("recentFiles", builders.Array().Of(builders.String().MinLength(1)).MaxItems(100)).
 		Field("recentTapes", builders.Array().Of(builders.String().MinLength(1)).MaxItems(100)).

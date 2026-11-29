@@ -20,11 +20,15 @@ import "fmt"
 // zenzx package's own type.
 type Regs struct {
 	A, F, B, C, D, E, H, L uint8
-	IXH, IXL, IYH, IYL     uint8
-	I, R                   uint8
-	SP, PC, WZ             uint16
-	IFF1, IFF2, Halted     bool
-	Cycles                 uint64
+	// Alternate (shadow) set, swapped in by EX AF,AF' and EXX. DeZog shows
+	// these, and CMD_GET_REGISTERS carries them, so the snapshot carries them.
+	Ap, Fp, Bp, Cp, Dp, Ep, Hp, Lp uint8
+	IXH, IXL, IYH, IYL             uint8
+	I, R                           uint8
+	SP, PC, WZ                     uint16
+	IM                             uint8 // interrupt mode 0, 1 or 2
+	IFF1, IFF2, Halted             bool
+	Cycles                         uint64
 }
 
 // Pair reads a 16-bit register pair by the two bytes it is made of.
@@ -35,6 +39,12 @@ func (r Regs) HL() uint16 { return uint16(r.H)<<8 | uint16(r.L) }
 func (r Regs) IX() uint16 { return uint16(r.IXH)<<8 | uint16(r.IXL) }
 func (r Regs) IY() uint16 { return uint16(r.IYH)<<8 | uint16(r.IYL) }
 func (r Regs) IR() uint16 { return uint16(r.I)<<8 | uint16(r.R) }
+
+// Alternate-set pairs, for the DZRP register blob (A'F', B'C', D'E', H'L').
+func (r Regs) AFp() uint16 { return uint16(r.Ap)<<8 | uint16(r.Fp) }
+func (r Regs) BCp() uint16 { return uint16(r.Bp)<<8 | uint16(r.Cp) }
+func (r Regs) DEp() uint16 { return uint16(r.Dp)<<8 | uint16(r.Ep) }
+func (r Regs) HLp() uint16 { return uint16(r.Hp)<<8 | uint16(r.Lp) }
 
 // FlagString renders F as the conventional [SZ5H3PNC] block, a dot where a
 // flag is clear and its letter where set. Bit order high to low: S Z 5 H 3
@@ -125,6 +135,13 @@ func StopString(s StopReason) string {
 		return fmt.Sprintf("run budget reached (%d instrs) — no breakpoint hit", v.Steps)
 	case StopEnded:
 		return "ended"
+	case StopFrameEnd:
+		return fmt.Sprintf("frame end (%d cycles) — no breakpoint hit", v.Cycles)
+	case StopCondition:
+		if v.HasPC {
+			return fmt.Sprintf("%s %s, it is %s (by PC %04X)", v.Name, v.Cond, v.Value, v.PC)
+		}
+		return fmt.Sprintf("%s %s, it is %s (while running)", v.Name, v.Cond, v.Value)
 	default:
 		return "stopped"
 	}

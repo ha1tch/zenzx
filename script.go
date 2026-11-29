@@ -81,6 +81,11 @@ var knownVerbs = map[string]bool{
 	"wait-tape-done": true,
 	"expect-mem":     true,
 	"dump-mem":       true,
+	// The debugger from a script (scriptdebug.go): a debugger command line, a wait for the
+	// machine to stop at a breakpoint, a watch or a stop condition, and letting it run again.
+	"debug":     true,
+	"wait-stop": true,
+	"resume":    true,
 	// Phase 2 -- known but not yet wired.
 	"key":     true,
 	"type":    true,
@@ -92,7 +97,7 @@ var knownVerbs = map[string]bool{
 // verbs partition the timeline: offsets do not sort across them. wait-screen
 // takes arguments (so is not a lone-token barrierVerb) but is still a barrier.
 func isBarrier(verb string) bool {
-	return verb == "wait-boot" || verb == "wait-screen" || verb == "wait-attr" || verb == "wait-mem" || verb == "wait-tape-done"
+	return verb == "wait-boot" || verb == "wait-screen" || verb == "wait-attr" || verb == "wait-mem" || verb == "wait-tape-done" || verb == "wait-stop"
 }
 
 // ParseScriptFile reads and parses a .zen file from disk.

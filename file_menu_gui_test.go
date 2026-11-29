@@ -117,7 +117,7 @@ func TestHelpMenuNoLongerCarriesThePreferences(t *testing.T) {
 	b.openLogoMenu(800)
 	for _, it := range b.logoMenu.Items() {
 		if it.Label == "Fixed menu bar" || it.Label == "Settings..." || it.Label == "Preferences" {
-			t.Errorf("the Help menu still has %q, which is File > Preferences now", it.Label)
+			t.Errorf("the Help and Tools menu still has %q, which is File > Preferences now", it.Label)
 		}
 	}
 }
