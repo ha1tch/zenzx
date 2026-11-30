@@ -1,9 +1,10 @@
 name: FreeBSD
 
 # The GUI program for FreeBSD (amd64 and arm64), built on a Linux runner with no cgo and checked.
-# It is separate from CI and from the Release workflow on purpose: a failure here stops neither,
-# and nothing is published from it. Started by hand (Actions > FreeBSD > Run workflow) and on every
-# push to the main branch; the programs are kept as the run's artifacts for 14 days.
+# It is separate from CI on purpose: a failure here stops nothing. The Release workflow builds the
+# same programs the same way and publishes them (its gui-binaries-cross matrix); this one runs by
+# hand (Actions > FreeBSD > Run workflow) and on every push to the main branch, so a breakage is
+# seen before a tag, and keeps the programs as the run's artifacts for 14 days.
 #
 # What it does: builds with CGO_ENABLED=0 (raylib-go opens libraylib and libffi from the system at
 # run time; oto's ALSA backend is replaced by the OSS device in audio_oss_freebsd.go), then runs

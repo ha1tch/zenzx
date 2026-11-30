@@ -45,6 +45,9 @@ type Command struct {
 	Addr uint16
 	// HasAddr says whether Addr was given (break with no addr lists).
 	HasAddr bool
+	// Page is the RAM page Addr is in, when the operand was written PAGE:ADDR (debug.NoPage
+	// otherwise): mem, dis, set (ADDR) and watch take one; break does not.
+	Page int
 	// Count is a repeat/length operand (step N, mem LEN, dis N).
 	Count int
 	// Delete marks a `-ADDR` form (break -ADDR, watch -ADDR).
@@ -63,6 +66,20 @@ type Command struct {
 // Parse turns a line into a Command. An unrecognised verb returns an error
 // with the offending word; a recognised verb with a bad operand likewise.
 func Parse(line string) (Command, error) {
+	c, err := parse(line)
+	if err != nil {
+		return c, err
+	}
+	switch c.Verb {
+	case VerbMem, VerbDis, VerbSet, VerbWatch, VerbBreak:
+		// these read PAGE:ADDR and set Page themselves
+	default:
+		c.Page = debug.NoPage
+	}
+	return c, nil
+}
+
+func parse(line string) (Command, error) {
 	fields := strings.Fields(line)
 	if len(fields) == 0 {
 		return Command{Verb: VerbNone}, nil
@@ -148,6 +165,10 @@ func withNames(e *debug.Engine, tok string) string {
 	if strings.HasPrefix(core, "(") && strings.HasSuffix(core, ")") {
 		pre, core, post = pre+"(", core[1:len(core)-1], ")"
 	}
+	// A page prefix (3:name) stays as it is; the name after it resolves.
+	if page, rest, err := debug.SplitPage(core); err == nil && page != debug.NoPage {
+		pre, core = pre+core[:len(core)-len(rest)], rest
+	}
 	// A token that starts like a name and that the table knows is that symbol -- so a symbol
 	// called face wins over the address 0xFACE (which $face or 0xface still names). Anything
 	// else (a number, or a name the table does not have) passes through for the parser to read.
@@ -170,37 +191,40 @@ func parseBreak(args []string) (Command, error) {
 		return Command{Verb: VerbBreak}, nil // list
 	}
 	a := args[0]
+	if page, _, _ := debug.SplitPage(strings.TrimPrefix(a, "-")); page != debug.NoPage {
+		return Command{}, fmt.Errorf("break: a breakpoint is on the memory as the CPU sees it; %q names a page", a)
+	}
 	if strings.HasPrefix(a, "-") {
 		addr, err := parseAddr(strings.TrimPrefix(a, "-"))
 		if err != nil {
 			return Command{}, err
 		}
-		return Command{Verb: VerbBreak, Addr: addr, HasAddr: true, Delete: true}, nil
+		return Command{Verb: VerbBreak, Addr: addr, HasAddr: true, Delete: true, Page: debug.NoPage}, nil
 	}
 	addr, err := parseAddr(a)
 	if err != nil {
 		return Command{}, err
 	}
-	return Command{Verb: VerbBreak, Addr: addr, HasAddr: true}, nil
+	return Command{Verb: VerbBreak, Addr: addr, HasAddr: true, Page: debug.NoPage}, nil
 }
 
 func parseWatch(args []string) (Command, error) {
 	if len(args) == 0 {
-		return Command{Verb: VerbWatch}, nil // list
+		return Command{Verb: VerbWatch, Page: debug.NoPage}, nil // list
 	}
 	a := args[0]
 	if strings.HasPrefix(a, "-") {
-		addr, err := parseAddr(strings.TrimPrefix(a, "-"))
+		page, addr, err := parsePagedAddr(strings.TrimPrefix(a, "-"))
 		if err != nil {
 			return Command{}, err
 		}
-		return Command{Verb: VerbWatch, Addr: addr, HasAddr: true, Delete: true}, nil
+		return Command{Verb: VerbWatch, Addr: addr, Page: page, HasAddr: true, Delete: true}, nil
 	}
-	addr, err := parseAddr(a)
+	page, addr, err := parsePagedAddr(a)
 	if err != nil {
 		return Command{}, err
 	}
-	return Command{Verb: VerbWatch, Addr: addr, HasAddr: true}, nil
+	return Command{Verb: VerbWatch, Addr: addr, Page: page, HasAddr: true}, nil
 }
 
 func parseStep(args []string) (Command, error) {
@@ -235,10 +259,10 @@ func parseMem(args []string) (Command, error) {
 	if len(args) == 0 {
 		return Command{}, fmt.Errorf("mem: want an address")
 	}
-	// mem ADDR..END or mem ADDR [LEN]
+	// mem ADDR..END or mem ADDR [LEN], the first address with a page or not (PAGE:ADDR..END)
 	if strings.Contains(args[0], "..") {
 		parts := strings.SplitN(args[0], "..", 2)
-		start, err := parseAddr(parts[0])
+		page, start, err := parsePagedAddr(parts[0])
 		if err != nil {
 			return Command{}, err
 		}
@@ -250,9 +274,9 @@ func parseMem(args []string) (Command, error) {
 		if n < 1 {
 			n = 1
 		}
-		return Command{Verb: VerbMem, Addr: start, HasAddr: true, Count: n}, nil
+		return Command{Verb: VerbMem, Addr: start, Page: page, HasAddr: true, Count: n}, nil
 	}
-	addr, err := parseAddr(args[0])
+	page, addr, err := parsePagedAddr(args[0])
 	if err != nil {
 		return Command{}, err
 	}
@@ -264,17 +288,18 @@ func parseMem(args []string) (Command, error) {
 		}
 		n = v
 	}
-	return Command{Verb: VerbMem, Addr: addr, HasAddr: true, Count: n}, nil
+	return Command{Verb: VerbMem, Addr: addr, Page: page, HasAddr: true, Count: n}, nil
 }
 
 func parseDis(args []string) (Command, error) {
-	c := Command{Verb: VerbDis, Count: 8}
+	c := Command{Verb: VerbDis, Count: 8, Page: debug.NoPage}
 	if len(args) >= 1 {
-		addr, err := parseAddr(args[0])
+		page, addr, err := parsePagedAddr(args[0])
 		if err != nil {
 			return Command{}, err
 		}
 		c.Addr = addr
+		c.Page = page
 		c.HasAddr = true
 	}
 	if len(args) >= 2 {
@@ -296,15 +321,26 @@ func parseSet(args []string) (Command, error) {
 		return Command{}, err
 	}
 	target := args[0]
-	// set (ADDR) VALUE
+	// set (ADDR) VALUE, the address with a page or not: set (3:0100) 5
 	if strings.HasPrefix(target, "(") && strings.HasSuffix(target, ")") {
-		addr, err := parseAddr(strings.TrimSuffix(strings.TrimPrefix(target, "("), ")"))
+		page, addr, err := parsePagedAddr(strings.TrimSuffix(strings.TrimPrefix(target, "("), ")"))
 		if err != nil {
 			return Command{}, err
 		}
-		return Command{Verb: VerbSet, IsMem: true, Addr: addr, HasAddr: true, Value: val, HasValue: true}, nil
+		return Command{Verb: VerbSet, IsMem: true, Addr: addr, Page: page, HasAddr: true, Value: val, HasValue: true}, nil
 	}
-	return Command{Verb: VerbSet, Reg: strings.ToUpper(target), Value: val, HasValue: true}, nil
+	return Command{Verb: VerbSet, Reg: strings.ToUpper(target), Value: val, HasValue: true, Page: debug.NoPage}, nil
+}
+
+// parsePagedAddr reads PAGE:ADDR or ADDR: the page as debug.ParsePageNumber reads it, hex like
+// an address (debug.NoPage when there is none), the address as parseAddr reads it.
+func parsePagedAddr(s string) (int, uint16, error) {
+	page, rest, err := debug.SplitPage(s)
+	if err != nil {
+		return debug.NoPage, 0, err
+	}
+	addr, err := parseAddr(rest)
+	return page, addr, err
 }
 
 // parseAddr is the one address reader, debug.ParseAddr: $hhhh/0xhhhh hex, #ddd decimal, %bbbb

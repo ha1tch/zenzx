@@ -1,0 +1,15 @@
+# Stop when the marker has bounced twice, see where it is, take a picture, and go on.
+#   zenzx-headless -bin=attrplot.bin -binaddr=0x8000 -script=attrplot-debug.zen -frames=400 -shot-dir=.
+0    sym        attrplot.sym
+0    debug      view x
+0    debug      view y
+0    debug      view bounces
+0    debug      stop bounces == 2
+wait-stop  10s
+0    debug      view
+0    debug      mem 5800 32
+0    shot       attrplot-bounce2 zoom=2
+0    resume
+wait-mem   bounces >= 4   timeout=10s
+0    dump-mem   frame 16 frame
+0    quit

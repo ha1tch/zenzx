@@ -24,8 +24,9 @@ class BuildExamplesTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
-        cls.path, cls.n = be.build("9.9.9", REPO, cls.tmp.name)
+        (cls.path, cls.n), (cls.dpath, cls.dn) = be.build("9.9.9", REPO, cls.tmp.name)
         cls.zip = zipfile.ZipFile(cls.path)
+        cls.dzip = zipfile.ZipFile(cls.dpath)
         cls.names = set(cls.zip.namelist())
         cls.top = "zenzx-9.9.9-examples/"
 
@@ -70,9 +71,41 @@ class BuildExamplesTests(unittest.TestCase):
 
     def test_the_same_tree_gives_the_same_bytes(self):
         with tempfile.TemporaryDirectory() as d:
-            again, _ = be.build("9.9.9", REPO, d)
+            (again, _), (dagain, _) = be.build("9.9.9", REPO, d)
             with open(again, "rb") as a, open(self.path, "rb") as b:
                 self.assertEqual(hashlib.sha256(a.read()).hexdigest(), hashlib.sha256(b.read()).hexdigest())
+            with open(dagain, "rb") as a, open(self.dpath, "rb") as b:
+                self.assertEqual(hashlib.sha256(a.read()).hexdigest(), hashlib.sha256(b.read()).hexdigest())
+
+    def test_the_debugging_examples_are_their_own_archive_and_not_in_the_other(self):
+        self.assertEqual(os.path.basename(self.dpath), "zenzx-9.9.9-debugging-examples.zip")
+        names = self.dzip.namelist()
+        top = "zenzx-9.9.9-debugging-examples/"
+        self.assertTrue(all(n.startswith(top) for n in names))
+        for rel in be.DEBUGGING_REQUIRED + ["LICENSE", "NOTICE"]:
+            self.assertIn(top + rel, names, rel)
+        # the seven programs, each with its source, binary and DeZog configuration
+        for p in ("nested", "haltloop", "sums", "attrplot", "attranim", "attrball", "curvebank"):
+            self.assertIn(f"{top}examples/debugging/{p}/{p}.asm", names, p)
+            self.assertIn(f"{top}examples/debugging/{p}/{p}.bin", names, p)
+            self.assertIn(f"{top}examples/debugging/{p}/{p}.z80", names, p)
+            self.assertIn(f"{top}examples/debugging/{p}/.vscode/launch.json", names, p)
+        # and none of it in the examples archive, which is the launchers'
+        self.assertFalse([n for n in self.zip.namelist() if "/examples/debugging/" in n])
+
+    def test_a_missing_debugging_file_stops_the_build_and_writes_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            copy = os.path.join(d, "repo")
+            shutil.copytree(os.path.join(REPO, "examples"), os.path.join(copy, "examples"))
+            for name in ("LICENSE", "NOTICE"):
+                shutil.copy(os.path.join(REPO, name), copy)
+            shutil.copytree(os.path.join(REPO, "docs", "img"), os.path.join(copy, "docs", "img"))
+            os.remove(os.path.join(copy, "examples", "debugging", "nested", "nested.sld"))
+            out = os.path.join(d, "out")
+            with self.assertRaises(be.BuildError) as cm:
+                be.build("9.9.9", copy, out)
+            self.assertIn("nested.sld", str(cm.exception))
+            self.assertFalse(os.path.exists(os.path.join(out, "zenzx-9.9.9-debugging-examples.zip")))
 
     def test_a_missing_launcher_stops_the_build_and_writes_nothing(self):
         with tempfile.TemporaryDirectory() as d:

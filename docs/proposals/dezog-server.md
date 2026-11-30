@@ -254,6 +254,10 @@ machine where it is, and the deck's `runBehind` leaves held machines behind the 
   defect -- a stop at a temporary breakpoint was reported as reason 2, so DeZog continued past
   its own step; reported as reason 0 now (`onlyTemporaryAt`), and step over, into and out land
   where they should (55, 56, the caller's 49). A Restart cycle is still to be watched.
+- GET_REGISTERS reports the live paging now (`dzrp_slots.go`: a 128K's four slots with ROM as
+  8+n and the +3's special modes, a Next's eight with 254/255 for ROM), so the Memory Banks pane
+  and long-address breakpoints follow a program's paging; tested by model, to be watched live
+  with a 128K program that pages.
 - CONTINUE runs the machine's own frames now (`FrameRunner`, the engine gate): interrupts reach
   the program under DeZog, verified by test (`TestAdapterContinueDeliversInterrupts`, EI; HALT;
   breakpoint after). A live run of a `HALT`-waiting program under DeZog is still to be watched.

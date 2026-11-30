@@ -1,0 +1,11 @@
+# `after` is only reached when the frame interrupt wakes the HALT: the stop proves the
+# interrupt is delivered while the machine runs under the debugger.
+#   zenzx-headless -bin=haltloop.bin -binaddr=0x8000 -script=haltloop-debug.zen -frames=100
+0    sym        haltloop.sym
+0    debug      break after
+wait-stop
+0    debug      regs
+0    resume
+wait-stop
+0    debug      info
+0    quit

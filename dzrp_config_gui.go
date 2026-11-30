@@ -40,6 +40,13 @@ func attachDZRPConfig(deck *machineDeck, host string, ports []int, models []stri
 	dzrpListening.host, dzrpListening.ports, dzrpListening.models = host, ports, models
 }
 
+// detachDZRPConfig takes the configuration away when the service stops: the rows go back to
+// disabled, since there is nothing to copy or write.
+func detachDZRPConfig() {
+	dzrpLaunchConfig = ""
+	dzrpListening.host, dzrpListening.ports, dzrpListening.models = "", nil, nil
+}
+
 // DZRPLaunchConfig returns the stored DeZog configuration, or "" when -dzrp is off. The menu item
 // copies it to the clipboard; an empty string means there is nothing to copy (the item is then
 // absent or disabled).

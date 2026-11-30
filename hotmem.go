@@ -6,6 +6,8 @@ package zenzx
 import (
 	"fmt"
 	"strings"
+
+	"github.com/ha1tch/zenzx/pkg/debug"
 )
 
 // The memory the hex editor of Snapshot > Load Binary > Hot Memory can show. It is a list of
@@ -73,7 +75,8 @@ func (m *SpectrumMemory) hotName(sp hotSpace) string {
 		return "CPU address space (64K, as paged in now)"
 	}
 	l := m.PageLayout()
-	s := fmt.Sprintf("%s %d (%dK)", strings.ToUpper(l.pageWord()[:1])+l.pageWord()[1:], sp.Page, l.Size/1024)
+	name := debug.PageName(strings.ToUpper(l.pageWord()[:1])+l.pageWord()[1:], sp.Page)
+	s := fmt.Sprintf("%s (%dK)", name, l.Size/1024)
 	var notes []string
 	if at := m.pageMappedAt(sp.Page); len(at) > 0 {
 		var a []string

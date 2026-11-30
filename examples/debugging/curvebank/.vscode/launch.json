@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "dezog",
+      "request": "launch",
+      "name": "ZenZX machine 1 (128k)",
+      "rootFolder": "${workspaceFolder}",
+      "remoteType": "cspect",
+      "cspect": { "hostname": "127.0.0.1", "port": 14000 },
+      // Labels and source lines: the SLD zenas writes with --sld (zendis --sld for a binary).
+      "sjasmplus": [{ "path": "debug/curvebank.sld" }],
+      // DeZog loads the binary into the machine at start; the machine itself needs no -bin.
+      // For a .sna or .z80 use "load": "prog.sna" instead of loadObjs and execAddress.
+      "loadObjs": [{ "path": "curvebank.bin", "start": "main" }],
+      "execAddress": "main",
+      // The label of the stack's top, so the Call Stack ends where the program's stack starts.
+      "topOfStack": "stack_top",
+      // Stay stopped at the entry until Continue or Step (the machine is held by -dzrp-break).
+      "startAutomatically": false
+    }
+  ]
+}

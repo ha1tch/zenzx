@@ -118,22 +118,27 @@ func TestOpenLogoMenuIsInTitledSections(t *testing.T) {
 		}
 	}
 	want := []string{
-		"[Help]", "Help", "ZenZX Manual", "About...", "Acknowledgements...", "ZenZX website", "-",
+		"[Help]", "Help", "Manuals (PDF)", "About...", "Acknowledgements...", "ZenZX website", "-",
 		"[Tools]", "Developer",
 	}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("the Help and Tools menu is\n  %v\nwant\n  %v", got, want)
 	}
 
-	// Developer holds the debugger and its Watches window, then the DeZog configuration rows;
-	// with no debugger wired and -dzrp off they are all there but disabled.
+	// Developer holds the debugger and its Watches window, then the DeZog server row and the
+	// DeZog configuration rows; with no debugger wired, no service and -dzrp off they are all
+	// there but disabled.
 	dev := items[helpRow(t, b, "Developer")]
-	if len(dev.SubItems) != 6 || dev.SubItems[0].Label != "Debugger" || !dev.SubItems[0].Disabled ||
-		dev.SubItems[1].Label != "Watches" || !dev.SubItems[1].Disabled || !dev.SubItems[2].Separator ||
-		dev.SubItems[3].Label != "Copy DeZog config" || !dev.SubItems[3].Disabled ||
-		dev.SubItems[4].Label != "Write DeZog config..." || !dev.SubItems[4].Disabled ||
-		dev.SubItems[5].Label != "Open in VS Code..." || !dev.SubItems[5].Disabled {
-		t.Errorf("Developer's submenu = %+v, want disabled Debugger, Watches and DeZog rows", dev.SubItems)
+	s := dev.SubItems
+	if len(s) != 9 || !s[0].Title || s[0].Label != "ZenZX Debugger" ||
+		s[1].Label != "Debugger" || !s[1].Disabled ||
+		s[2].Label != "Watches" || !s[2].Disabled || !s[3].Separator ||
+		!s[4].Title || s[4].Label != "Remote Debugging" ||
+		s[5].Label != "Start DeZog server" || !s[5].Disabled ||
+		s[6].Label != "Copy DeZog config" || !s[6].Disabled ||
+		s[7].Label != "Write DeZog config..." || !s[7].Disabled ||
+		s[8].Label != "Open in VS Code..." || !s[8].Disabled {
+		t.Errorf("Developer's submenu = %+v, want two titled groups with disabled Debugger, Watches, server and DeZog rows", s)
 	}
 }
 
@@ -150,14 +155,14 @@ func TestDeveloperDebuggerOpensTheDebugger(t *testing.T) {
 	b.toggleWatches = func() { watches++ }
 	b.openLogoMenu(800)
 	dev := helpRow(t, b, "Developer")
-	if sub := b.logoMenu.Items()[dev].SubItems; len(sub) != 6 || sub[0].Disabled || sub[1].Disabled {
+	if sub := b.logoMenu.Items()[dev].SubItems; len(sub) != 9 || sub[1].Disabled || sub[2].Disabled {
 		t.Fatalf("with a debugger wired the Debugger and Watches rows should be enabled: %+v", sub)
 	}
-	b.handleLogoMenuResult(zx, dev, 0)
+	b.handleLogoMenuResult(zx, dev, 1)
 	if opened != 1 || watches != 0 {
 		t.Errorf("Developer > Debugger opened the debugger %d times and the watches %d, want 1 and 0", opened, watches)
 	}
-	b.handleLogoMenuResult(zx, dev, 1)
+	b.handleLogoMenuResult(zx, dev, 2)
 	if opened != 1 || watches != 1 {
 		t.Errorf("Developer > Watches: debugger %d, watches %d, want 1 and 1", opened, watches)
 	}
@@ -219,7 +224,9 @@ func TestHandleLogoMenuResultZenZXWebsiteOpensURL(t *testing.T) {
 	}
 }
 
-func TestHelpMenuManualRowOpensTheManual(t *testing.T) {
+// Manuals (PDF) is a submenu straight after Help, a row a manual in manuals' order, and each
+// row opens its own manual: the one beside the program, or the release's copy.
+func TestHelpMenuManualsSubmenuOpensEachManual(t *testing.T) {
 	zx := testZX()
 	b, err := newAppMenuBar(zx, "./custom-roms", zenui.ThemeDark, "48k", nil, "")
 	if err != nil {
@@ -232,18 +239,28 @@ func TestHelpMenuManualRowOpensTheManual(t *testing.T) {
 	openURL = func(s string) { opened = append(opened, s) }
 	defer func() { openURL = saved }()
 	b.openLogoMenu(800)
-	row := helpRow(t, b, "ZenZX Manual")
+	row := helpRow(t, b, "Manuals (PDF)")
 	if h := helpRow(t, b, "Help"); row != h+1 {
-		t.Errorf("the manual's row is %d, want it straight after Help (%d)", row, h)
+		t.Errorf("the manuals' row is %d, want it straight after Help (%d)", row, h)
 	}
-	b.handleLogoMenuResult(zx, row, -1)
-	// no manual is beside the test program, so the release's copy is what opens
-	want := manualOnline(version)
-	if found := findManual(version, manualDirs()); found != "" {
-		want = found
+	subs := b.logoMenu.Items()[row].SubItems
+	if len(subs) != len(manuals) {
+		t.Fatalf("Manuals (PDF) has %d rows, want %d: %+v", len(subs), len(manuals), subs)
 	}
-	if len(opened) != 1 || opened[0] != want {
-		t.Fatalf("the manual row opened %q, want %q once", opened, want)
+	for i, m := range manuals {
+		if subs[i].Label != m.title || subs[i].Disabled {
+			t.Errorf("row %d is %+v, want %q enabled", i, subs[i], m.title)
+		}
+		opened = nil
+		b.handleLogoMenuResult(zx, row, i)
+		// no manual is beside the test program, so the release's copy is what opens
+		want := manualOnline(version, m.slug)
+		if found := findManual(version, m.slug, manualDirs()); found != "" {
+			want = found
+		}
+		if len(opened) != 1 || opened[0] != want {
+			t.Errorf("%s opened %q, want %q once", m.title, opened, want)
+		}
 	}
 }
 

@@ -306,7 +306,7 @@ func (e *Engine) seedStop(v *View) {
 	if !v.Stop.Armed() {
 		return
 	}
-	v.Stop.Seed(*v, e.m.ReadMem)
+	v.Stop.Seed(*v, e.Reader(v.page()))
 }
 
 // reseedStops starts every condition from the memory as it is, and forgets which one stopped
@@ -340,10 +340,10 @@ func (e *Engine) checkStops() (StopCondition, bool) {
 			if !v.Stop.Armed() {
 				continue
 			}
-			fired := v.Stop.Fired(*v, e.m.ReadMem)
+			fired := v.Stop.Fired(*v, e.Reader(v.page()))
 			if fired && !found {
 				v.Hit = true
-				hit = StopCondition{Name: v.Name, Cond: v.StopString(), Value: v.Format(e.m.ReadMem)}
+				hit = StopCondition{Name: v.Name, Cond: v.StopString(), Value: v.Format(e.Reader(v.page()))}
 				found = true
 			}
 		}

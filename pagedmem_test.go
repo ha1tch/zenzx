@@ -361,7 +361,7 @@ func TestLoadBINAtEveryModel(t *testing.T) {
 		page := 4
 		word := "bank 4"
 		if c.kind == pagesNext {
-			page, word = 33, "page 33"
+			page, word = 33, "page 21" // 33 is 0x21
 		}
 		msg, err = zx.LoadBINAt(file, page, 0x0100, -1)
 		if err != nil || !strings.Contains(msg, "in "+word+" at 0x0100") {
@@ -372,7 +372,7 @@ func TestLoadBINAtEveryModel(t *testing.T) {
 		}
 		if c.kind == pagesNext {
 			msg, _ = zx.LoadBINAt(file, 33, uint16(c.size-2), -1)
-			if !strings.Contains(msg, "pages 33 to 34") {
+			if !strings.Contains(msg, "pages 21 to 22") {
 				t.Errorf("%s: a run over a page's end said %q", c.model, msg)
 			}
 		}
@@ -380,12 +380,12 @@ func TestLoadBINAtEveryModel(t *testing.T) {
 }
 
 func TestParsePage(t *testing.T) {
-	for s, want := range map[string]int{"": -1, " ": -1, "current": -1, "CPU": -1, "-1": -1, "0": 0, "7": 7, "0x1F": 31, "$10": 16, "223": 223} {
+	for s, want := range map[string]int{"": -1, " ": -1, "current": -1, "CPU": -1, "-1": -1, "0": 0, "7": 7, "0x1F": 31, "$10": 16, "10": 16, "DF": 223, "df": 223, "#223": 223, "#10": 10, "E0": 224} {
 		if got, err := ParsePage(s); err != nil || got != want {
 			t.Errorf("ParsePage(%q) = %d, %v; want %d", s, got, err, want)
 		}
 	}
-	for _, s := range []string{"bank", "-2", "0x", "1.5", "99999999999"} {
+	for _, s := range []string{"bank", "-2", "0x", "1.5", "99999999999", "#", "#DF", "G1"} {
 		if _, err := ParsePage(s); err == nil {
 			t.Errorf("ParsePage(%q) is accepted", s)
 		}

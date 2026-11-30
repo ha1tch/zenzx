@@ -1,0 +1,19 @@
+# Watch the results settle, then stop on a condition and in a routine.
+#   zenzx-headless -bin=sums.bin -binaddr=0x8000 -script=sums-debug.zen -frames=300
+0    sym        sums.sym
+0    debug      view total u16
+0    debug      view product u16
+0    debug      view passes u16
+0    debug      stop passes == 5
+wait-stop
+0    debug      view
+0    debug      mem fib 13
+0    debug      mem squares 15
+0    debug      stop -passes
+0    debug      break multiply
+0    resume
+wait-stop
+0    debug      step 6
+0    debug      regs
+0    resume
+0    quit

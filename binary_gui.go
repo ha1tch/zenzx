@@ -16,6 +16,8 @@ import (
 
 	"github.com/ha1tch/zenui"
 	"github.com/ha1tch/zenui/zenuiraylib"
+
+	"github.com/ha1tch/zenzx/pkg/debug"
 )
 
 // ============================================================================
@@ -324,7 +326,7 @@ func (w *binaryWindow) peekState() {
 		w.dumpAt = "the memory as the CPU sees it"
 	} else {
 		data, _ = w.zx.memory.PeekPage(p.page(), addr, w.dumpBytes())
-		w.dumpAt = fmt.Sprintf("%s %d", w.zx.memory.PageLayout().pageWord(), p.page())
+		w.dumpAt = debug.PageName(w.zx.memory.PageLayout().pageWord(), p.page())
 	}
 	w.dump = hexDump(addr, data, max(w.per, 1))
 

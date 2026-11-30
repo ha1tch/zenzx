@@ -8,6 +8,99 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- **`.z80` snapshots of the seven debugging examples**, each in its example's folder
+  (`examples/debugging/nested/nested.z80`, ... `curvebank/curvebank.z80`, a 128K snapshot), made
+  with `zenas build --z80`; `zenzx -snapshot=` runs one, and the examples' check scripts pass on
+  them as on the `.bin`. They are in the debugging examples archive.
+- **The debugger reaches paged memory: `PAGE:ADDR` on a 128K and a Next.** `mem 3:0000 64`,
+  `dis 6:0100 12`, `set (3:0100) 5`, `view 7:1FF0 u16 as lives` and `watch 3:0200` read and
+  write a RAM bank or an 8K page whether or not the CPU can see it, through the machine's own
+  page access (the one the Hot Memory tab and `-binpage` use); a view in a page follows the
+  page in the Watches window and a watch in a page fires through whichever address the program
+  writes it at, and the stop names the page. Scripts take the same form in `wait-mem`,
+  `expect-mem` and `dump-mem`. A page the machine does not have is refused, as is `break` in a
+  page (a program runs where it is paged in). `pkg/debug` has the Pager capability, the page
+  reader and `PagedOperand`; `pkg/debugcmd` the grammar and the renderers.
+- **A page number is hexadecimal, and the debugger knows how big a page is.** A Next has 224
+  pages, `0` to `DF`, so a page is written as an address is: hex by default, `$20` or `0x20` the
+  same, `#32` decimal (`mem DF:1FF0 16`, `view 20:0100 u16`). Behaviour change: `-binpage 10`
+  was page 10 and is now page 0x10; the pages `0`-`9` are what they were. Every place a page is
+  typed or shown reads and writes it through one function (`debug.ParsePageNumber`,
+  `FormatPagedAddr`, `PageName`): the debugger's `PAGE:ADDR`, `-binpage`, the `bin` script verb,
+  Load Binary's Memory list and Peek tab, Hot Memory, and the messages. The loaders share one
+  target reader, `ParseLoadTarget`, so `-binaddr 6:0010`, `bin patch.bin 6:0010` and the older
+  page word (`bin patch.bin 0010 -1 6`) are the same load. The size comes from the machine
+  (16K a bank on a 128K, 8K a page on a Next): an offset past the end is refused naming the
+  page and its last byte; `mem` carries on into the following pages with each row labelled by
+  the page it is in (`3:3FF8` is followed by `4:0000`, not `3:4000`) and says where the last
+  page ends; `dis` stops at the end of a page; a view or `char N` that would straddle the end
+  of its page is refused instead of reading padding.
+- **DZRP reports the live paging.** `CMD_GET_REGISTERS` carried the model's reset slots
+  (`{8,5,2,0}`, the Next's boot layout) whatever a program had paged, so DeZog's Memory Banks
+  pane was wrong after any paging and a breakpoint set by long address in a bank paged in later
+  never matched its stop. The machine reports what each slot holds now (`dzrp_slots.go`): a
+  128K's four 16K slots with a ROM as 8 plus its number and the +3's all-RAM modes, a Next's
+  eight 8K slots with the ROM slots as 254 and 255; the stop's bank byte comes from the same.
+- **Manuals (PDF) downloads a manual that is not beside the program, with leave.** A row whose
+  PDF is not found (the program's folder, the installers' places, the folder it started from)
+  no longer sends the browser to GitHub: a dialog asks, and Download and Open fetches the file
+  from the release with `pkg/fetch`, checked against the release's
+  `zenzx-<version>-documents.sha256`, into `zenzx/manuals` in the user's configuration folder
+  (`ZENZX_MANUALS_DIR` names another), opens it, and the row opens it from there from then on.
+  The machine runs on meanwhile; a notice says how it went. When this build's release has no
+  such manual -- an older release (0.51.1 as published has the manual alone), a build between
+  releases -- the page of programs' new `manuals.json` (tools/build_site.py writes it beside
+  `runners.json`: each manual of the release with its address, size and SHA-256) names the
+  newest, and that is fetched instead, the notice saying which version's it is; a manual of
+  any version already in the folder opens without asking; and when nothing can be fetched at
+  all the releases page opens in the browser, so the row always leads somewhere.
+- **The FreeBSD GUI is released and on the page.** The programs were built and checked on every
+  push (`freebsd.yml`) and never published: the release's cross matrix had no FreeBSD entry and
+  the page's platform list none either, so only the headless amd64 archive ever reached a
+  release. The release now builds and publishes the GUI for freebsd/amd64 and arm64 (cgo-free,
+  with purego's fakecgo flag, as the workflow checked it) and the headless for both, and the
+  page has a FreeBSD section with what the program needs (`pkg install libffi raylib`, raylib
+  6.0). Nothing starts them on CI; the amd64 program has been run on FreeBSD 14, the arm64 one
+  not.
+- **The debugging examples: `examples/debugging/` and `zenzx-<version>-debugging-examples.zip`.**
+  Seven small programs for docs/DEBUGGING.md (nested calls, a HALT loop, calculations with known
+  answers, three attribute-only pictures and animations, and a 128K program that keeps 40
+  animation frames in banks 1, 3, 4, 6 and 7), each with its source, `.bin`, `.sld`,
+  `.sym`, a ready `.vscode/launch.json`, debugging scripts, screenshots and a README of what to
+  expect. `tools/build_examples.py` packs them as a release archive of their own, beside the
+  launchers' examples, and the page lists it.
+- **ZenScript `gif <name> [frames=N] [every=N] [zoom=N]`.** Records the machine's next frames as
+  an animated GIF in the shot directory, on the recorder the window's Save GIF uses (the exact
+  palette, the encoder on its own goroutine). The script chooses the length, the pace (`every=1`
+  plays at the machine's 50 a second) and the size (`zoom`, nearest-neighbour as `shot`); the
+  verb holds the timeline until the file is written and then rebases it, like the waits, waiting
+  for the encoder by the clock and not by frames, so a headless script that runs far faster than
+  real time does not outrun it. A file that cannot be written, or a recording that never fills
+  because the machine is held, is a counted failure with a warning. The curvebank example
+  records its 2-second loop with it (`debug/curvebank-gif.zen`, `debug/curvebank.gif`), and its
+  folder carries screenshots of the DeZog session (Memory Banks scope, watches, the Memory
+  Viewer on banks 1 and 3) and of the window playing it, as a GIF and as a PNG with the
+  Watches window open.
+- **Help and Tools > Developer > Start DeZog server / Stop DeZog server.** The DeZog
+  configuration rows (Copy, Write, Open in VS Code) were enabled only by `-dzrp on` at launch,
+  so a program started with no flags -- from an installer's shortcut -- had them disabled with
+  nothing in the window to turn them on. The DZRP listeners are a service of the window now
+  (dzrp_service_gui.go): started at launch by the flag, or from this row at any time on the
+  machines as the window has them (left running; the flag's `-dzrp-break` hold is the flag's
+  alone), and stopped from it, which closes the ports and drops an attached debugger. The
+  configuration rows follow the service. The Developer submenu is in two titled groups now,
+  **ZenZX Debugger** (Debugger, Watches) and **Remote Debugging** (the server and the
+  configuration rows).
+- **Five manuals as PDFs, in every installer, and a Manuals (PDF) submenu to open them.** A
+  release carries `zenzx-<version>-manual.pdf` and now `-window.pdf` (docs/gui.md),
+  `-debugging.pdf` (Debugging with ZenZX), `-scripts.pdf` (the `.zen` reference) and
+  `-link.pdf` (the link, several machines, and the headless program, as two parts of one PDF);
+  `tools/build_manual.py` makes them all from one table of documents. The `.deb` puts them in
+  `/usr/share/doc/zenzx`, the `.msi` (Windows 10 and Windows 7) beside `zenzx.exe`, the app in
+  `Contents/Resources`, and Help and Tools > **Manuals (PDF)**, which replaces the ZenZX Manual
+  row, opens each from there or from the release's copy. The installers now run once the
+  documents job has ended, so they can carry what it made; a release whose manuals did not build
+  still gets installers, without them.
 - **A script has the debugger: `debug <line>`, `wait-stop [timeout]` and `resume`.** `debug`
   runs one debugger command as typed in the window -- `debug break collide`, `debug stop lives
   < 3`, `debug regs`, `debug mem sprites 32` -- on the machine's one engine, so what a script
@@ -82,6 +175,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Fixed
 
+- **A DZRP client that went away mid-CONTINUE left its loop running the machine for ever, beside
+  the window's own frame loop.** Six machines in a grid with `-dzrp-break=false`, each given its
+  program over DZRP by a client that then disconnected, ran two runners on one CPU each and
+  stalled. The CONTINUE loop now ends with the session, and while it runs it marks the machine
+  driven (`DrivenMarker`), which the window's and the headless program's loops respect, so a
+  CONTINUE on a free-running machine is the session's alone. What `-dzrp-break=false` still
+  lacks -- a stop in a free-running machine reaching DeZog rather than the window's debugger --
+  is T-116.
+- **`wait-mem` on a value that already held timed out instead of ending at once.** The wait
+  used the stop conditions' edge test (true now and not before), so a program past the mark
+  before the script looked -- `wait-mem total u16 == 5050` on a total computed in the first
+  frame -- cost the 5 s timeout and a counted failure, with the value plainly right in the
+  warning. A value condition is a level now, as docs/zenscript.md says ("until the comparison
+  holds"); `changes` stays an edge from the baseline.
 - **The DZRP frame length was counted wrong, so no stock DeZog could attach.** A command's length
   field counts the payload alone, as DeZog sends it; the reader was counting the sequence and
   command-ID bytes too, which desynchronised the stream after the first frame. Found by the new Go

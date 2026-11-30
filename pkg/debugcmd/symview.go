@@ -94,21 +94,27 @@ func readView(e *debug.Engine, args []string) (v debug.View, group, replaces str
 		v = *old
 	} else {
 		word := args[0]
-		addr, addrErr := e.Operand(word)
+		page, addr, addrErr := e.PagedOperand(word)
 		if addrErr != nil {
+			if _, rest, perr := debug.SplitPage(word); perr == nil && rest != word {
+				return v, "", "", fmt.Errorf("view: %v", addrErr) // a page that is wrong says why
+			}
 			return v, "", "", fmt.Errorf("view: %q is not a view, a symbol or an address", word)
 		}
-		v = debug.View{Addr: addr, Name: fmt.Sprintf("$%04X", addr), Len: debug.DefaultViewLen}
+		v = debug.View{Addr: addr, Name: "$" + debug.FormatPagedAddr(page, addr), Len: debug.DefaultViewLen,
+			Paged: page != debug.NoPage, Page: max(page, 0)}
 		// A view made from a name remembers the name it was made from, so it follows the symbol
-		// when the table changes (SyncSymbols). A bare address leaves Symbol empty.
-		if word != "" && debugNameStart(word[0]) {
-			if _, isName := e.Resolve(word); isName {
-				v.Symbol = word
+		// when the table changes (SyncSymbols). A bare address leaves Symbol empty. A view in a
+		// page is of the page's bytes, which no symbol names: it keeps its address.
+		_, bare, _ := debug.SplitPage(word)
+		if !v.Paged && bare != "" && debugNameStart(bare[0]) {
+			if _, isName := e.Resolve(bare); isName {
+				v.Symbol = bare
 			}
 		}
 		// Its shown name: the label of the address, as the symbol file spells it; a symbol that
 		// is no label (a constant) as it was typed; an address with no name, the address.
-		if label, has := e.Label(addr); has {
+		if label, has := e.Label(addr); has && !v.Paged {
 			v.Name = label
 			if v.Symbol == "" {
 				v.Symbol = label
@@ -138,6 +144,9 @@ func readView(e *debug.Engine, args []string) (v debug.View, group, replaces str
 		if rest, err = debug.ParseViewType(rest, &v); err != nil {
 			return v, "", "", fmt.Errorf("view: %v", err)
 		}
+	}
+	if err := e.CheckViewSpan(v); err != nil {
+		return v, "", "", fmt.Errorf("view: %v", err)
 	}
 	if v.Name != wasName {
 		if _, taken := e.FindView(v.Name); taken != nil {
@@ -175,7 +184,7 @@ func setView(e *debug.Engine, args []string) (debug.View, error) {
 
 // viewLine is one view as the list writes it, with its stop condition if it has one.
 func viewLine(e *debug.Engine, v debug.View) string {
-	line := fmt.Sprintf("  %-12s %04X  %-10s = %s", v.Name, v.Addr, v.TypeString(), e.FormatView(v))
+	line := fmt.Sprintf("  %-12s %-6s %-10s = %s", v.Name, v.Where(), v.TypeString(), e.FormatView(v))
 	if v.Stop.Armed() {
 		line += "   (stops when it " + v.StopString() + ")"
 	}

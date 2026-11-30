@@ -13,12 +13,16 @@ that an installer holds the release's own bytes and not a second build.
             candle and light on it.
 
 The program is either a file (--program) or a release archive (--archive), such as
-zenzx-0.50.0-linux-amd64.tar.gz.
+zenzx-0.50.0-linux-amd64.tar.gz. --docs DIR adds the manuals of the release, the
+zenzx-<version>-*.pdf files in DIR (tools/build_manual.py makes them), where the program's
+Help and Tools > Manuals (PDF) menu looks: /usr/share/doc/zenzx in the .deb, Contents/Resources
+in the app, beside zenzx.exe in the .msi. Without it an installer carries no manuals and the
+menu opens the release's copies.
 
 There are no file associations: ZenZX ignores a file named on its command line (T-94), so an
 association would start the emulator with nothing in it.
 
-Usage: python3 tools/package.py deb --archive A --version V --arch amd64 --out DIR
+Usage: python3 tools/package.py deb --archive A --version V --arch amd64 --out DIR [--docs DIR]
        python3 tools/package.py app --program P --version V --out DIR
        python3 tools/package.py dmg --app DIR/ZenZX.app --out ZenZX.dmg
        python3 tools/package.py msi-source --archive A --version V --arch x64 --out DIR
@@ -79,6 +83,25 @@ def program_bytes(args, os_):
         raise PackageError("give --program or --archive")
     build_site.check_program(data, os_, getattr(args, "arch", "") or "?", args.program or args.archive)
     return data
+
+
+def manuals(docs_dir, version):
+    """The manuals in docs_dir: [(file name, bytes)], the zenzx-<version>-*.pdf files, sorted. None
+    at all is an error, since a --docs that finds nothing is a workflow that fetched nothing."""
+    if docs_dir is None:
+        return []
+    prefix = "%s-%s-" % (NAME, version)
+    names = sorted(n for n in os.listdir(docs_dir) if n.startswith(prefix) and n.endswith(".pdf"))
+    if not names:
+        raise PackageError("no %s*.pdf in %s" % (prefix, docs_dir))
+    out = []
+    for n in names:
+        with open(os.path.join(docs_dir, n), "rb") as f:
+            data = f.read()
+        if not data.startswith(b"%PDF-"):
+            raise PackageError("%s is not a PDF" % n)
+        out.append((n, data))
+    return out
 
 
 def read_icon(name):
@@ -162,7 +185,7 @@ License: Apache-2.0
 """
 
 
-def build_deb(program, version, arch, out_dir):
+def build_deb(program, version, arch, out_dir, docs_dir=None):
     check_version(version)
     if arch not in ("amd64", "arm64"):
         raise PackageError("arch must be amd64 or arm64")
@@ -177,6 +200,8 @@ def build_deb(program, version, arch, out_dir):
     if os.path.exists(notice):
         with open(notice, "rb") as f:
             files.append(("usr/share/doc/zenzx/NOTICE", f.read(), 0o644))
+    for name, data in manuals(docs_dir, version):
+        files.append(("usr/share/doc/zenzx/" + name, data, 0o644))
     files.sort()
 
     dirs = sorted({d for name, _, _ in files for d in parents(name)})
@@ -222,7 +247,7 @@ def parents(name):
 
 # ------------------------------------------------------------------------- macOS app, .dmg
 
-def build_app(program, version, out_dir):
+def build_app(program, version, out_dir, docs_dir=None):
     check_version(version)
     app = os.path.join(out_dir, "ZenZX.app")
     if os.path.exists(app):
@@ -237,6 +262,9 @@ def build_app(program, version, out_dir):
     os.chmod(exe, 0o755)
     with open(os.path.join(res, "zenzx.icns"), "wb") as f:
         f.write(read_icon("zenzx.icns"))
+    for name, data in manuals(docs_dir, version):
+        with open(os.path.join(res, name), "wb") as f:
+            f.write(data)
     plist = {
         "CFBundleName": TITLE,
         "CFBundleDisplayName": TITLE,
@@ -309,7 +337,7 @@ WXS = """<?xml version="1.0" encoding="UTF-8"?>
         <File Id="ZenZXExe" Name="zenzx.exe" Source="zenzx.exe" KeyPath="yes"/>
         <RemoveFolder Id="RemoveInstallFolder" On="uninstall"/>
       </Component>
-    </DirectoryRef>
+{manual_component}    </DirectoryRef>
 
     <DirectoryRef Id="ProgramMenuFolder">
       <Component Id="StartMenuShortcut" Guid="*" Win64="{win64}">
@@ -324,13 +352,13 @@ WXS = """<?xml version="1.0" encoding="UTF-8"?>
     <Feature Id="Everything" Title="ZenZX" Level="1">
       <ComponentRef Id="ProgramFile"/>
       <ComponentRef Id="StartMenuShortcut"/>
-    </Feature>
+{manual_ref}    </Feature>
   </Product>
 </Wix>
 """
 
 
-def build_msi_source(program, version, arch, out_dir):
+def build_msi_source(program, version, arch, out_dir, docs_dir=None):
     check_version(version)
     if arch not in ("x64", "arm64"):
         raise PackageError("arch must be x64 or arm64")
@@ -339,8 +367,21 @@ def build_msi_source(program, version, arch, out_dir):
         f.write(program)
     with open(os.path.join(out_dir, "zenzx.ico"), "wb") as f:
         f.write(read_icon("zenzx.ico"))
+    # The manuals: a file each beside zenzx.exe, each in a component of its own (Windows
+    # Installer's rule: one file a component, so that an upgrade handles each on its own).
+    docs = manuals(docs_dir, version)
+    for name, data in docs:
+        with open(os.path.join(out_dir, name), "wb") as f:
+            f.write(data)
+    manual_component = "".join(
+        '      <Component Id="Manual%d" Guid="*" Win64="yes">\n'
+        '        <File Id="Manual%dFile" Name=%s Source=%s KeyPath="yes"/>\n'
+        '      </Component>\n' % (i, i, quoteattr(name), quoteattr(name))
+        for i, (name, _) in enumerate(docs))
+    manual_ref = "".join('      <ComponentRef Id="Manual%d"/>\n' % i for i in range(len(docs)))
     wxs = WXS.format(arch=arch, version=version, upgrade=UPGRADE_CODE,
-                     home=escape(HOMEPAGE), win64="yes")
+                     home=escape(HOMEPAGE), win64="yes",
+                     manual_component=manual_component, manual_ref=manual_ref)
     path = os.path.join(out_dir, "zenzx.wxs")
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(wxs)
@@ -357,6 +398,7 @@ def main(argv=None):
         p.add_argument("--program")
         p.add_argument("--archive")
         p.add_argument("--version", required=True)
+        p.add_argument("--docs", default=None, help="the folder with the release's zenzx-<version>-*.pdf manuals")
 
     p = sub.add_parser("deb"); source(p)
     p.add_argument("--arch", required=True, choices=["amd64", "arm64"])
@@ -372,13 +414,13 @@ def main(argv=None):
     args = ap.parse_args(argv)
     try:
         if args.cmd == "deb":
-            print(build_deb(program_bytes(args, "linux"), args.version, args.arch, args.out))
+            print(build_deb(program_bytes(args, "linux"), args.version, args.arch, args.out, args.docs))
         elif args.cmd == "app":
-            print(build_app(program_bytes(args, "darwin"), args.version, args.out))
+            print(build_app(program_bytes(args, "darwin"), args.version, args.out, args.docs))
         elif args.cmd == "dmg":
             print(build_dmg(args.app, args.out))
         else:
-            print(build_msi_source(program_bytes(args, "windows"), args.version, args.arch, args.out))
+            print(build_msi_source(program_bytes(args, "windows"), args.version, args.arch, args.out, args.docs))
     except (PackageError, build_site.BuildError, OSError, subprocess.CalledProcessError) as e:
         print("package: %s" % e, file=sys.stderr)
         return 1

@@ -17,6 +17,9 @@ which is for the programs a client runs. The page is:
 
     index.html          for a person
     runners.json        for a ZenZX client: every program, its size and sha256
+    manuals.json        for ZenZX's Manuals menu: each manual (PDF) the release has, with
+                        its address on the release, its size and sha256 -- what a program
+                        whose own release lacks a manual falls back to (manualfetch.go)
     bin/zenzx-<os>-<arch>[.exe]   the programs
     bin/checksums.txt   sha256sum's format, for `sha256sum -c`
 
@@ -53,17 +56,20 @@ PLATFORMS = [
     ("darwin", "arm64"),
     ("windows", "amd64"),
     ("windows", "arm64"),
+    ("freebsd", "amd64"),
+    ("freebsd", "arm64"),
 ]
 
 # <program>-<version>-<os>-<arch>.<ext>; the headless archives, which end in
 # -headless, do not match.
 ARCHIVE = re.compile(
-    r"^zenzx-(?P<version>.+)-(?P<os>linux|darwin|windows)-(?P<arch>amd64|arm64)\.(?P<ext>tar\.gz|zip)$"
+    r"^zenzx-(?P<version>.+)-(?P<os>linux|darwin|windows|freebsd)-(?P<arch>amd64|arm64)\.(?P<ext>tar\.gz|zip)$"
 )
 
 # What the first bytes of an executable are, by operating system.
 MAGIC = {
     "linux": [b"\x7fELF"],
+    "freebsd": [b"\x7fELF"],
     "windows": [b"MZ"],
     "darwin": [
         b"\xfe\xed\xfa\xce", b"\xfe\xed\xfa\xcf",  # Mach-O, big-endian
@@ -127,8 +133,8 @@ def check_program(data, os_, arch, name):
         raise BuildError(f"{name}: does not begin like an executable for {os_}: {data[:4]!r}")
 
 
-# What a release carries beside the programs: the installers, the Windows 7 program, the manual
-# as a PDF and the examples.
+# What a release carries beside the programs: the installers, the Windows 7 program, the manuals
+# as PDFs (tools/build_manual.py's documents) and the examples.
 # (group, system, for, file name); {v} is the version. The page lists the ones that are there.
 EXTRAS = [
     ("installer", "Linux", "Debian and Ubuntu, amd64", "zenzx_{v}_amd64.deb"),
@@ -139,7 +145,12 @@ EXTRAS = [
     ("windows7", "Windows 7", "amd64, installer", "zenzx-{v}-windows7-amd64.msi"),
     ("windows7", "Windows 7", "amd64, a folder to unzip", "zenzx-{v}-windows7-amd64.zip"),
     ("documents", "Any system", "the manual, A4, with its pictures", "zenzx-{v}-manual.pdf"),
+    ("documents", "Any system", "the window: the menus, the settings files, the keys", "zenzx-{v}-window.pdf"),
+    ("documents", "Any system", "Debugging with ZenZX: the debugger, the Watches window, zendbg, DeZog, scripts", "zenzx-{v}-debugging.pdf"),
+    ("documents", "Any system", "the scripts (.zen) reference", "zenzx-{v}-scripts.pdf"),
+    ("documents", "Any system", "the link, several machines, and the headless program", "zenzx-{v}-link.pdf"),
     ("documents", "Any system", "the examples, with launchers for Windows, macOS and Linux", "zenzx-{v}-examples.zip"),
+    ("documents", "Any system", "the debugging examples: seven programs to debug with DeZog, the debugger and scripts", "zenzx-{v}-debugging-examples.zip"),
 ]
 
 
@@ -164,6 +175,27 @@ def find_extras(folder, version):
             "size": len(data), "sha256": hashlib.sha256(data).hexdigest(),
         })
     return rows
+
+
+# A manual's file name: zenzx-<version>-<slug>.pdf, the slug a word (tools/build_manual.py's).
+MANUAL_RE = re.compile(r"^zenzx-(?P<version>.+)-(?P<slug>[a-z]+)\.pdf$")
+
+
+def manuals_manifest(version, repo, extra_rows):
+    """What manuals.json holds: the PDFs among the release's extras, by slug, each with where it
+    is on the release, its size and its SHA-256. A release with no PDF gives an empty list."""
+    manuals = {}
+    for r in extra_rows:
+        m = MANUAL_RE.match(r["name"])
+        if not m or m.group("version") != version:
+            continue
+        manuals[m.group("slug")] = {
+            "file": r["name"],
+            "url": site_page.release_url(repo, version, r["name"]),
+            "size": r["size"],
+            "sha256": r["sha256"],
+        }
+    return {"schema": SCHEMA, "program": "zenzx", "version": version, "manuals": manuals}
 
 
 def human(n):
@@ -262,6 +294,10 @@ def build(version, archives, out, repo=REPO, extras=None):
     manifest = {"schema": SCHEMA, "program": "zenzx", "version": version, "runners": runners}
     with open(os.path.join(out, "runners.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(manifest, f, indent=2)
+        f.write("\n")
+
+    with open(os.path.join(out, "manuals.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump(manuals_manifest(version, repo, extra_rows), f, indent=2)
         f.write("\n")
 
     copy_assets(out)

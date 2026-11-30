@@ -16,9 +16,9 @@ Python's standard library only.
 import html
 import json
 
-OS_ORDER = ("windows", "darwin", "linux")
-OS_TITLE = {"windows": "Windows", "darwin": "macOS", "linux": "Linux"}
-OS_ID = {"windows": "windows", "darwin": "macos", "linux": "linux"}
+OS_ORDER = ("windows", "darwin", "linux", "freebsd")
+OS_TITLE = {"windows": "Windows", "darwin": "macOS", "linux": "Linux", "freebsd": "FreeBSD"}
+OS_ID = {"windows": "windows", "darwin": "macos", "linux": "linux", "freebsd": "freebsd"}
 
 # What a build is for, in the words of a person who does not know what amd64 is.
 FOR_PROGRAM = {
@@ -28,6 +28,8 @@ FOR_PROGRAM = {
     ("darwin", "amd64"): "A Mac with an Intel processor",
     ("linux", "amd64"): "Linux on an Intel or AMD PC (64-bit)",
     ("linux", "arm64"): "Linux on ARM, 64-bit (a Raspberry Pi running a 64-bit system, for one)",
+    ("freebsd", "amd64"): "FreeBSD on an Intel or AMD PC (64-bit)",
+    ("freebsd", "arm64"): "FreeBSD on ARM, 64-bit",
 }
 
 HOW_TO_TELL = {
@@ -43,6 +45,10 @@ HOW_TO_TELL = {
     "linux": (
         "<p>In a terminal, <code>uname -m</code> says <code>x86_64</code> for an Intel or AMD PC, "
         "and <code>aarch64</code> for ARM, 64-bit. There is no 32-bit build.</p>"
+    ),
+    "freebsd": (
+        "<p>In a terminal, <code>uname -m</code> says <code>amd64</code> for an Intel or AMD PC, "
+        "and <code>arm64</code> for ARM, 64-bit.</p>"
     ),
 }
 
@@ -183,10 +189,22 @@ class Page:
         out += '<details><summary>How do I tell which one my computer is?</summary>' + HOW_TO_TELL["linux"] + "</details>"
         return out
 
+    def freebsd_panel(self):
+        items = [self.program_choice("freebsd", a) for a in ("amd64", "arm64")]
+        lead = ("<p>ZenZX is one file: <code>chmod +x</code> it and start it. It opens two libraries from the "
+                "system, so install them first: <code>pkg install libffi raylib</code>, with raylib "
+                "<strong>6.0</strong> from the quarterly package branch (the program stops at once on any other "
+                "raylib). Sound goes through OSS, <code>/dev/dsp</code>. The amd64 program has been run on "
+                "FreeBSD 14; the arm64 one is built and checked, not run.</p>")
+        out = lead + '<ul class="choices">' + "".join(items) + "</ul>"
+        out += '<details><summary>How do I tell which one my computer is?</summary>' + HOW_TO_TELL["freebsd"] + "</details>"
+        return out
+
     # --- the page -----------------------------------------------------------------------------
 
     def chooser(self):
-        panels = {"windows": self.windows_panel(), "darwin": self.macos_panel(), "linux": self.linux_panel()}
+        panels = {"windows": self.windows_panel(), "darwin": self.macos_panel(), "linux": self.linux_panel(),
+                  "freebsd": self.freebsd_panel()}
         out = []
         for os_ in OS_ORDER:
             out.append(f'<section class="os" id="os-{OS_ID[os_]}" data-os="{os_}">'
@@ -253,19 +271,23 @@ class Page:
                     "program, built with a patched Go compiler because Go itself has not supported Windows 7 since "
                     "version 1.21. The zip holds the program and the manual.</p>\n" + table("windows7"))
         if any(r["group"] == "documents" for r in self.rows):
-            out += ("\n<h2>Manual and examples</h2>\n"
-                    "<p>The manual as a PDF, the same text as <code>docs/MANUAL.md</code>. The examples are a "
+            out += ("\n<h2>Manuals and examples</h2>\n"
+                    "<p>The manuals as PDFs, the same text as the documents of <code>docs/</code>; the installers "
+                    "carry them, and <em>Help and Tools &gt; Manuals (PDF)</em> opens them. The examples are a "
                     "connected world of nine machines, a chat room of four and three programs for the Spectrum Next. "
                     "The first two need Python 3, and each has a launcher for Windows (<code>.cmd</code>) and one for "
                     "macOS and Linux (<code>.sh</code>) that say so, and offer to download Python (Windows) or ZenZX "
                     "when either is missing. Unzip the examples beside ZenZX, or anywhere, and start one from its "
-                    "folder; <code>README.md</code> in the zip says how.</p>\n" + table("documents"))
+                    "folder; <code>README.md</code> in the zip says how. The debugging examples are seven small Z80 "
+                    "programs to debug from VS Code with DeZog, from ZenZX's own debugger or from a script, each "
+                    "with its source, binary, symbols, a ready <code>launch.json</code> and a README of what to "
+                    "expect.</p>\n" + table("documents"))
         return out
 
     def documents_strip(self):
         """The manual and the examples, as two links near the top: what a new person looks for next."""
         bits = []
-        man, ex = self.extra("-manual.pdf"), self.extra("-examples.zip")
+        man, ex = self.extra("-manual.pdf"), self.extra(f"-{self.version}-examples.zip")
         if man:
             bits.append(f'<a href="{e(release_url(self.repo, self.version, man["name"]))}">The manual (PDF, {human(man["size"])})</a>')
         if ex:
@@ -285,8 +307,9 @@ class Page:
             '<div class="body">\n'
             f'<p>What the program does, menu by menu and flag by flag, in one PDF: <a href="{url}">{e(man["name"])}</a> '
             f'(A4, {human(man["size"])}, with its pictures). It is the same text as <code>docs/MANUAL.md</code>. '
-            'Put it in the folder of the program and <em>Help &gt; ZenZX Manual</em> opens it from there; '
-            'without it, that menu row opens this copy on the web.</p>\n'
+            'Put it in the folder of the program and <em>Help and Tools &gt; Manuals (PDF) &gt; ZenZX Manual</em> opens it '
+            'from there; without it, that menu row opens this copy on the web. The installers carry it, and the '
+            'other manuals listed below: the window, debugging, scripts, and the link.</p>\n'
             f'<p class="dim hash">SHA-256: <code>{man["sha256"]}</code></p>\n'
             '</div>\n'
             '</section>\n')

@@ -37,11 +37,25 @@ type Breakpoint struct {
 	Addr uint16
 }
 
-// Watchpoint watches one address for a change in its byte value.
+// Watchpoint watches one address for a change in its byte value: in the CPU's view, or at an
+// offset in a RAM page (Paged, pages.go).
 type Watchpoint struct {
-	Addr uint16
-	last uint8 // the value last seen, for change detection
+	Addr  uint16
+	Paged bool
+	Page  int
+	last  uint8 // the value last seen, for change detection
 }
+
+// page is the page the watch reads, or NoPage.
+func (w Watchpoint) page() int {
+	if w.Paged {
+		return w.Page
+	}
+	return NoPage
+}
+
+// Where writes the watch's address with its page, when it has one.
+func (w Watchpoint) Where() string { return FormatPagedAddr(w.page(), w.Addr) }
 
 // Instruction is one decoded instruction at an address, the engine's own
 // small shape over zendis's richer disasm.Instruction so callers need not
@@ -123,11 +137,25 @@ func (e *Engine) Target() disasm.Target { return e.tgt }
 // memory each instruction needs. A short or undefined opcode still advances
 // by the instruction's real length, so the stream never stalls.
 func (e *Engine) Disasm(addr uint16, count int) []Instruction {
+	return e.DisasmPaged(NoPage, addr, count)
+}
+
+// DisasmPaged decodes count instructions from addr in a RAM page (pages.go), or in the CPU's
+// view when page is NoPage. The addresses shown are offsets in the page.
+func (e *Engine) DisasmPaged(page int, addr uint16, count int) []Instruction {
+	read := e.Reader(page)
 	out := make([]Instruction, 0, count)
 	cur := addr
+	size := 0x10000 // the CPU's view ends at FFFF; a page ends where the machine's pages do
+	if page != NoPage {
+		size = e.PageSize()
+	}
 	for i := 0; i < count; i++ {
-		// A Z80 instruction is at most 4 bytes; read a small window live.
-		window := e.m.ReadMem(cur, 4)
+		if int(cur) >= size {
+			break // code does not run on from the end of a page into whatever page is next
+		}
+		// A Z80 instruction is at most 4 bytes; read a small window live, short at a page's end.
+		window := read(cur, min(4, size-int(cur)))
 		ins, err := disasm.DecodeTarget(window, 0, cur, e.tgt)
 		if err != nil || ins == nil {
 			// Undecodable: emit a 1-byte DB and move on, so the view holds.

@@ -43,8 +43,9 @@ nothing is written. The address is bank-aware: configure paging (e.g. via `-mode
 before relying on a specific bank.
 
 To name the RAM page instead of relying on what is paged in, give `-binpage`: a
-bank `0`-`7` on a 128K, +2, +2A or +3, an 8K page `0`-`223` on a Next (bank N is
-pages 2N and 2N+1). `-binaddr` is then the address *in the page*, a load that is
+bank `0`-`7` on a 128K, +2, +2A or +3, an 8K page `0`-`DF` on a Next (bank N is
+pages 2N and 2N+1), in hex like an address (`#` for decimal), or together with the
+address as `-binaddr PAGE:ADDR`. `-binaddr` is then the address *in the page*, a load that is
 longer than the page goes on into the next, and PC is left alone unless
 `-binstart` says. A 48K and a TS2068 have no pages and refuse it, and so does a
 page that is not there, or a load that would pass the last page; a page is always

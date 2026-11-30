@@ -226,7 +226,7 @@ release-resume:
 testing-md:
 	python3 scripts/gen_testing_md.py
 
-## manual-pdf: the manual as dist/zenzx-<version>-manual.pdf (needs: pip install markdown, and Chrome or Chromium)
+## manual-pdf: the manuals as dist/zenzx-<version>-<slug>.pdf, a PDF a document (manual, window, debugging, scripts, link) (needs: pip install markdown, and Chrome or Chromium)
 .PHONY: manual-pdf
 manual-pdf:
 	python3 tools/build_manual.py --version $(VERSION) --out dist

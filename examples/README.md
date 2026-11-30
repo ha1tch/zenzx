@@ -1,12 +1,13 @@
 # ZenZX examples
 
-Three examples that go with the ZenZX emulator. Each has its own folder and its own README.
+Four sets of examples that go with the ZenZX emulator. Each has its own folder and its own README.
 
 | Folder | What it is | Needs |
 |---|---|---|
 | `world/` | Nine ZX Spectrums in a grid, wired into one world: a character walks off one screen onto the next, and a ball, a pair of scissors and a plant pot drift between them | ZenZX, Python 3 |
 | `link/` | Four machines (two 48K, a 128K, a +3) in a chat room, and a host that relays each line to the others | ZenZX, Python 3 |
 | `next/` | Three programs for the ZX Spectrum Next, `gallop`, `fuji` and `orbit`, as `.nex` files with their sources and pictures | ZenZX (to run them in it), or a real Next |
+| `debugging/` | Seven small Z80 programs to debug: from VS Code with DeZog, from ZenZX's own debugger, or from a `.zen` script, each with its source, binary, symbols, a ready `launch.json`, scripts and a README of what to expect. A release carries them as `zenzx-<version>-debugging-examples.zip`, apart from the three above | ZenZX 0.51.1 or later; VS Code with DeZog for that part; zenas to rebuild |
 
 ## Starting them
 

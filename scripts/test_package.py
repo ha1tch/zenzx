@@ -241,5 +241,75 @@ class Program(unittest.TestCase):
                                       "--arch", "amd64", "--out", d]), 1)
 
 
+def fake_manuals(d, version="0.50.0", slugs=("manual", "window")):
+    """A docs folder with a PDF a slug, and a stray file that is not one."""
+    docs = os.path.join(d, "docs")
+    os.makedirs(docs)
+    for s in slugs:
+        with open(os.path.join(docs, "zenzx-%s-%s.pdf" % (version, s)), "wb") as f:
+            f.write(b"%PDF-1.4\n" + s.encode())
+    with open(os.path.join(docs, "zenzx-0.49.0-manual.pdf"), "wb") as f:     # another version's
+        f.write(b"%PDF-1.4\n")
+    with open(os.path.join(docs, "zenzx-%s-documents.sha256" % version), "w") as f:
+        f.write("x\n")
+    return docs
+
+
+class Manuals(unittest.TestCase):
+    """--docs puts the release's manuals where Help and Tools > Manuals (PDF) looks for them."""
+
+    def test_the_deb_carries_them_in_share_doc(self):
+        with tempfile.TemporaryDirectory() as d:
+            docs = fake_manuals(d)
+            path = pk.build_deb(fake_program("linux"), "0.50.0", "amd64", d, docs)
+            with open(path, "rb") as f:
+                data = untar(dict(read_ar(f.read()))["data.tar.gz"])
+            self.assertEqual(data["./usr/share/doc/zenzx/zenzx-0.50.0-manual.pdf"][1], b"%PDF-1.4\nmanual")
+            self.assertEqual(data["./usr/share/doc/zenzx/zenzx-0.50.0-window.pdf"][1], b"%PDF-1.4\nwindow")
+            self.assertNotIn("./usr/share/doc/zenzx/zenzx-0.49.0-manual.pdf", data)
+            self.assertNotIn("./usr/share/doc/zenzx/zenzx-0.50.0-documents.sha256", data)
+
+    def test_the_app_carries_them_in_resources(self):
+        with tempfile.TemporaryDirectory() as d:
+            docs = fake_manuals(d)
+            app = pk.build_app(fake_program("darwin"), "0.50.0", d, docs)
+            res = os.path.join(app, "Contents", "Resources")
+            self.assertEqual(sorted(n for n in os.listdir(res) if n.endswith(".pdf")),
+                             ["zenzx-0.50.0-manual.pdf", "zenzx-0.50.0-window.pdf"])
+
+    def test_the_msi_carries_them_beside_the_program(self):
+        with tempfile.TemporaryDirectory() as d:
+            docs = fake_manuals(d)
+            path = pk.build_msi_source(fake_program("windows"), "0.50.0", "x64", d, docs)
+            root = ET.parse(path).getroot()
+            ns = Msi.NS
+            files = [f.get("Name") for f in root.iter("{%s}File" % ns["w"])]
+            self.assertEqual(files, ["zenzx.exe", "zenzx-0.50.0-manual.pdf", "zenzx-0.50.0-window.pdf"])
+            comps = {c.get("Id") for c in root.iter("{%s}Component" % ns["w"])}
+            self.assertEqual(comps, {"ProgramFile", "StartMenuShortcut", "Manual0", "Manual1"})
+            refs = {c.get("Id") for c in root.iter("{%s}ComponentRef" % ns["w"])}
+            self.assertEqual(refs, comps)
+            for comp in root.iter("{%s}Component" % ns["w"]):
+                self.assertIsNotNone(comp.find(".//*[@KeyPath='yes']", ns), comp.get("Id"))
+            for n in ("zenzx-0.50.0-manual.pdf", "zenzx-0.50.0-window.pdf"):
+                self.assertTrue(os.path.isfile(os.path.join(d, n)), n)
+
+    def test_without_docs_nothing_changes(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = pk.build_msi_source(fake_program("windows"), "0.50.0", "x64", d)
+            root = ET.parse(path).getroot()
+            self.assertEqual([f.get("Name") for f in root.iter("{%s}File" % Msi.NS["w"])], ["zenzx.exe"])
+
+    def test_a_docs_folder_with_no_manual_or_a_file_that_is_not_a_pdf_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            docs = fake_manuals(d, version="0.49.0", slugs=())
+            with self.assertRaises(pk.PackageError):
+                pk.build_deb(fake_program("linux"), "0.50.0", "amd64", d, docs)
+            with open(os.path.join(docs, "zenzx-0.50.0-manual.pdf"), "wb") as f:
+                f.write(b"not a pdf")
+            with self.assertRaises(pk.PackageError):
+                pk.build_deb(fake_program("linux"), "0.50.0", "amd64", d, docs)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,15 @@
+# Pass/fail: the ball bounces, stays inside its box, and a round frame is seen.
+#   zenzx-headless -bin=attrball.bin -binaddr=0x8000 -script=debug/attrball-check.zen -frames=400 -shot-dir=debug
+0    sym        debug/attrball.sym
+wait-mem   bounces >= 1   timeout=10s
+0    expect-mem py <= 160
+0    expect-mem shape == 2
+wait-mem   shape == 0   timeout=5s
+0    shot       attrball-round zoom=2
+0    expect-mem px >= 24
+0    expect-mem px <= 224
+wait-mem   bounces >= 3   timeout=10s
+0    dump-mem   frame 16 frame
+0    dump-mem   px 8 px
+0    dump-mem   py 8 py
+0    quit

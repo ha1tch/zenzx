@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"image/gif"
+	"os"
 	"path/filepath"
 	"sort"
 	"time"
@@ -47,6 +48,15 @@ type gifRecorder struct {
 	started time.Time
 	frames  []*image.RGBA
 	tick    int // the machine's frames since it began
+
+	// What a script's gif verb asks for: its own length, pace and size, and the file it is
+	// written to. The window's own recording leaves them all zero: GIFFrames, every other frame,
+	// the screenshots folder.
+	want  int        // frames to take
+	every int        // machine frames for each
+	zoom  int        // whole-pixel enlargement
+	path  string     // the file to write
+	done  chan error // gets what the encoder made, in place of the notice
 }
 
 // shotState is a machine's screenshots under way: the one recording it can have at a time, and
@@ -75,6 +85,20 @@ func (zx *ZenZX) GIFRecording() (have int, recording bool) {
 		return len(r.frames), true
 	}
 	return 0, false
+}
+
+// StartScriptGIF begins a recording for a script: frames of the machine, one for every `every` of
+// its frames, each enlarged zoom times, written to path. The channel it returns gets nil when the
+// file is written and the reason when it is not. It is an error to ask while a recording is under
+// way.
+func (zx *ZenZX) StartScriptGIF(path string, frames, every, zoom int) (<-chan error, error) {
+	if zx.shots.rec != nil {
+		return nil, errors.New("a GIF is being recorded already")
+	}
+	done := make(chan error, 1)
+	zx.shots.rec = &gifRecorder{machine: zx.ShotMachineName(), started: time.Now(),
+		want: frames, every: every, zoom: zoom, path: path, done: done}
+	return done, nil
 }
 
 // CancelGIF drops a recording under way.
@@ -114,20 +138,40 @@ func (zx *ZenZX) shotFrame() {
 	if r == nil {
 		return
 	}
-	if r.tick%gifEvery == 0 {
+	every, want, zoom, delay := gifEvery, GIFFrames, 1, gifDelay
+	if r.every > 0 {
+		every, delay = r.every, r.every*2 // a machine frame is 2/100 s
+	}
+	if r.want > 0 {
+		want = r.want
+	}
+	if r.zoom > 0 {
+		zoom = r.zoom
+	}
+	if r.tick%every == 0 {
 		if img := zx.ShotImage(r.border); img != nil {
-			r.frames = append(r.frames, fitFrame(img, img.Bounds().Dx(), img.Bounds().Dy())) // a copy: the decoder may reuse its image
+			// a copy, whole pixels bigger: the decoder may reuse its image
+			r.frames = append(r.frames, fitFrame(img, img.Bounds().Dx()*zoom, img.Bounds().Dy()*zoom))
 		}
 	}
 	r.tick++
-	if len(r.frames) < GIFFrames {
+	if len(r.frames) < want {
 		return
 	}
 	zx.shots.rec = nil
 	results := zx.shots.results
 	go func() {
 		res := ShotResult{Format: ShotGIF}
-		data, err := encodeGIF(r.frames, gifDelay)
+		data, err := encodeGIF(r.frames, delay)
+		if r.path != "" { // a script's: to its own file, and the answer to its own channel
+			if err == nil {
+				if err = os.MkdirAll(filepath.Dir(r.path), 0o755); err == nil {
+					err = os.WriteFile(r.path, data, 0o644)
+				}
+			}
+			r.done <- err
+			return
+		}
 		if err == nil {
 			res.Path, err = writeScreenshotFile(r.machine, r.started, "gif", data)
 		}

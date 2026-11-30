@@ -61,7 +61,8 @@ bare files. Windows 7 has a program of its own, 64-bit, as a `.zip` and a `.msi`
 Nothing is signed, so Windows and macOS ask for permission the first time; the manual says how to give it
 ([Installing a release](docs/MANUAL.md#installing-a-release)).
 
-Each release also has the manual as a PDF (`zenzx-<version>-manual.pdf`) and the examples as a zip
+Each release also has the manuals as PDFs (`zenzx-<version>-manual.pdf`, `-window.pdf`,
+`-debugging.pdf`, `-scripts.pdf`, `-link.pdf`; the installers carry them) and the examples as a zip
 (`zenzx-<version>-examples.zip`). The examples start with a double click on Windows (`run.cmd`,
 `chat.cmd`) and with `sh run.sh` elsewhere; when Python 3 or ZenZX is missing they say so, say where
 to get it, and on Windows offer to fetch it

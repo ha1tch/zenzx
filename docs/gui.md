@@ -291,11 +291,25 @@ left where its submenu needs the room). It is in titled sections:
 - **Help**
   - **Help** -- a scrollable reference covering every menu, keyboard
     shortcut, and command-line flag.
-  - **ZenZX Manual** -- the manual as a PDF, in the reader the system has for PDFs. The
-    file is `zenzx-<version>-manual.pdf` (the release carries it): the one beside the program
-    (its folder, the folder above it, or a `docs` folder in either, or the folder the program
-    was started from) is opened, and without one the release's copy on GitHub is, in the
-    browser (a build between releases opens the releases page). The row needs no machine.
+  - **Manuals (PDF)** -- a submenu of the manuals, each opened as a PDF in the reader the
+    system has for PDFs: **ZenZX Manual** (`docs/MANUAL.md`), **The Window** (this document),
+    **Debugging with ZenZX**, **Scripts** (the `.zen` reference) and **The Link and the
+    Headless Program**. The files are `zenzx-<version>-manual.pdf`, `-window.pdf`,
+    `-debugging.pdf`, `-scripts.pdf` and `-link.pdf`; the release carries them, and the
+    installers put them where the program looks: beside the program (its folder, the folder
+    above it, a `docs` folder in either, `share/doc/zenzx` above a `bin`, `Resources` in a Mac
+    app, the folder the program was started from, or `zenzx/manuals` in the user's
+    configuration folder). The one found is opened. Without one, a small dialog asks whether
+    to download it from the release's page on GitHub: **Download and Open** fetches it (checked
+    against the release's `zenzx-<version>-documents.sha256`) into `zenzx/manuals` in the
+    user's configuration folder (`ZENZX_MANUALS_DIR` names another) and opens it, and from
+    then on that row opens it from there; **Not now** leaves things as they are. The machine
+    runs on during the download, and a notice says how it went. When this build's release has
+    no such manual -- an older release, a build between releases -- the newest the page of
+    programs lists (`manuals.json` there) is fetched instead, and the notice says which
+    version's it is; a manual of any version already downloaded opens without asking. When
+    nothing can be fetched at all, the releases page opens in the browser. The rows need no
+    machine.
   - **About...** -- version, project link, and licence/attribution, and a
     pointer to the acknowledgements.
   - **Acknowledgements...** -- the people the project owes thanks to. It
@@ -379,6 +393,19 @@ left where its submenu needs the room). It is in titled sections:
     them too: it is let go wherever it is left, as long as enough of its
     title stays on screen to see and take hold of again. The views are
     each machine's own and last until the program is closed.
+  - The Developer submenu is in two titled groups: **ZenZX Debugger** (the two rows above) and
+    **Remote Debugging** (the rows below).
+  - **Developer** ▸ **Start DeZog server** / **Stop DeZog server** -- serves DZRP, the protocol
+    of DeZog (the VS Code debugger), on the running machines: a port a machine from the base
+    port (`-dzrp-port`, 14000), the machines left running as they are. `-dzrp on` at the start
+    does the same before the first frame, holding each machine at its entry for the debugger
+    (`-dzrp-break`); a program started with no flags -- from an installer's shortcut, a double
+    click -- starts the server here instead. Stop closes the ports and drops a debugger that is
+    attached. The three rows below need the server, and are disabled without it.
+  - **Developer** ▸ **Copy DeZog config**, **Write DeZog config...**, **Open in VS Code...** --
+    the DeZog configuration of the served machines: to the clipboard; merged into a project
+    folder's `.vscode/launch.json`, chosen in a browser; written and the folder opened in VS
+    Code (the command is Preferences > Debugger). See `docs/DEBUGGING.md`, section 8.
 
 ### File > Preferences...
 

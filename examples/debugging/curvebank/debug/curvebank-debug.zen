@@ -1,0 +1,47 @@
+# Watch frame 11 arrive in its bank, look at where everything is, then let the animation run
+# and take pictures of it. Each line has a frame of its own (the numbers count from the last
+# wait).
+#   zenzx-headless -model=128k -bin=curvebank.bin -binaddr=0x8000 -script=debug/curvebank-debug.zen -frames=900 -shot-dir=debug
+0    sym        debug/curvebank.sym
+1    debug      view built
+2    debug      view shown
+3    debug      view bankm
+# Frame 11 is the fourth third of bank 3: 3:1800. A watch on the byte of the bank, not on an
+# address the CPU sees, stops when the copy writes it, through whichever address that is.
+4    debug      watch 3:1800
+wait-stop  20s
+# At the stop: PC in the LDIR of store_frame, A = 0x13 in bankm (ROM 1, bank 3 paged in), DE =
+# 0xD801 (bank 3 at 0xC000, plus 0x1800, plus the byte just written).
+1    debug      view
+2    debug      regs
+# The first byte of frame 11 is in; the rest of its third is not. The buffer it came from:
+3    debug      mem 3:1800 16
+4    debug      mem 6000 16
+# Frame 10 before it, solid top row, then its bottom row; frame 8, the first third of bank 3,
+# and frame 0, the first third of bank 1:
+5    debug      mem 3:1000 16
+6    debug      mem 3:17E0 32
+7    debug      mem 3:0000 16
+8    debug      mem 1:0000 16
+9    debug      dis store_frame 12
+# Bank 5 is the one at 0x4000, the screen's, and the buffer lives in it: 0x6000 is 5:2000.
+10   debug      mem 5:2000 16
+11   debug      watch -3:1800
+12   resume
+wait-mem   built == 40   timeout=20s
+# Everything stored. The last third of bank 7 is the last frame, the 40th; its bottom row is
+# the last 32 bytes of the bank, and the bank is full to its last byte.
+1    debug      mem 7:3800 16
+2    debug      mem 7:3FE0 32
+3    dump-mem   built 8 built
+4    dump-mem   frame_sum 16 frame_sum_0
+5    dump-mem   0x82A7 16 frame_sum_39
+wait-mem   shown == 0   timeout=10s
+0    shot       curvebank-frame00 zoom=2
+wait-mem   shown == 10   timeout=10s
+0    shot       curvebank-frame10 zoom=2
+wait-mem   shown == 20   timeout=10s
+0    shot       curvebank-frame20 zoom=2
+wait-mem   shown == 30   timeout=10s
+0    shot       curvebank-frame30 zoom=2
+1    quit

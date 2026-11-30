@@ -1,0 +1,9 @@
+0    sym        attranim.sym
+wait-mem   frame u16 >= 10
+0    shot       attranim-10 zoom=2
+0    dump-mem   phase 8 phase
+wait-mem   frame u16 >= 70
+0    shot       attranim-70 zoom=2
+0    dump-mem   phase 8 phase
+0    dump-mem   bright 8 bright
+0    quit

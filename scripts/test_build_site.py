@@ -24,6 +24,7 @@ spec.loader.exec_module(build_site)
 VERSION = "9.9.9"
 HEADS = {
     "linux": b"\x7fELF",
+    "freebsd": b"\x7fELF",
     "windows": b"MZ",
     "darwin": b"\xcf\xfa\xed\xfe",
 }
@@ -218,10 +219,21 @@ class BuildSite(unittest.TestCase):
         self.assertEqual(len(made), len(build_site.EXTRAS))
         self.assertIn("<h2>Installers</h2>", index)
         self.assertIn("<h2>Windows 7</h2>", index)
-        self.assertIn("<h2>Manual and examples</h2>", index)
+        self.assertIn("<h2>Manuals and examples</h2>", index)
         self.assertIn("Python 3", index)
         self.assertIn("not signed", index)
         self.assertNotIn("not listed", index)
+        # manuals.json names each PDF of the release with its address, size and SHA-256, for the
+        # program's Manuals menu to fall back to.
+        manuals = json.loads(slurp(os.path.join(self.out, "manuals.json"), "r", encoding="utf-8"))
+        self.assertEqual(manuals["version"], VERSION)
+        self.assertEqual(sorted(manuals["manuals"]), ["debugging", "link", "manual", "scripts", "window"])
+        for slug, m in manuals["manuals"].items():
+            name = f"zenzx-{VERSION}-{slug}.pdf"
+            self.assertEqual(m["file"], name)
+            self.assertEqual(m["url"], f"{base}{name}")
+            self.assertEqual(m["sha256"], hashlib.sha256(made[name]).hexdigest())
+            self.assertEqual(m["size"], len(made[name]))
         # What a client reads, and what the page itself holds, are the programs and nothing more.
         manifest = json.loads(slurp(os.path.join(self.out, "runners.json"), "r", encoding="utf-8"))
         self.assertEqual(len(manifest["runners"]), len(build_site.PLATFORMS))
@@ -236,9 +248,12 @@ class BuildSite(unittest.TestCase):
             index = slurp(os.path.join(self.out, "index.html"), "r", encoding="utf-8")
             self.assertNotIn("<h2>Installers</h2>", index)
             self.assertNotIn("<h2>Windows 7</h2>", index)
-            self.assertNotIn("<h2>Manual and examples</h2>", index)
+            self.assertNotIn("<h2>Manuals and examples</h2>", index)
             self.assertNotIn("not signed", index)
             self.assertNotIn("{extras}", index)
+            # and manuals.json says so: the version, and no manuals
+            manuals = json.loads(slurp(os.path.join(self.out, "manuals.json"), "r", encoding="utf-8"))
+            self.assertEqual((manuals["version"], manuals["manuals"]), (VERSION, {}))
 
     def test_a_partial_set_lists_what_there_is(self):
         make_archives(self.arch)
@@ -253,7 +268,7 @@ class BuildSite(unittest.TestCase):
         self.assertIn(f"zenzx-{VERSION}-windows7-amd64.zip", index)
         # Nothing is said about an installer that is not there.
         for gone in (".dmg", "SmartScreen", "Gatekeeper", "Open Anyway", "_amd64.deb", "windows-amd64.msi",
-                     "Manual and examples", "-manual.pdf", "-examples.zip", 'id="manual"'):
+                     "Manuals and examples", "-manual.pdf", "-debugging.pdf", "-examples.zip", 'id="manual"'):
             self.assertNotIn(gone, index, gone)
         self.assertNotIn("not signed", index)
 
@@ -300,7 +315,7 @@ class PageContents(unittest.TestCase):
 
     def test_every_system_has_a_place_and_every_program_a_plain_description(self):
         index = self.build()
-        for os_, os_id in (("windows", "windows"), ("darwin", "macos"), ("linux", "linux")):
+        for os_, os_id in (("windows", "windows"), ("darwin", "macos"), ("linux", "linux"), ("freebsd", "freebsd")):
             self.assertIn(f'<section class="os" id="os-{os_id}" data-os="{os_}">', index)
         for os_, arch in build_site.PLATFORMS:
             m = re.search(r'<a class="dl" href="bin/%s"[^>]*data-os="%s" data-arch="%s" data-kind="program"' % (
@@ -330,7 +345,9 @@ class PageContents(unittest.TestCase):
         # the manual has a panel of its own, and a link in the header that goes straight to the PDF
         self.assertIn('<section class="panel" id="manual">', index)
         self.assertIn(f'<a href="{base}zenzx-{VERSION}-manual.pdf">Manual</a>', index)
-        self.assertIn("Help &gt; ZenZX Manual", index)
+        self.assertIn("Help and Tools &gt; Manuals (PDF) &gt; ZenZX Manual", index)
+        for slug in ("window", "debugging", "scripts", "link"):
+            self.assertIn(f'href="{base}zenzx-{VERSION}-{slug}.pdf"', index, slug)
 
     def test_without_extras_the_page_offers_only_the_programs(self):
         index = self.build(with_extras=False)

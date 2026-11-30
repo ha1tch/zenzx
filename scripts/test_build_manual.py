@@ -32,7 +32,7 @@ class PageTests(unittest.TestCase):
         cls.page = bm.manual_html("9.9.9", REPO)
 
     def test_the_cover_has_the_title_and_the_version(self):
-        self.assertIn('<div class="cover"><h1>ZenZX Manual</h1><p>Version 9.9.9</p>', self.page)
+        self.assertIn('<div class="cover"><h1>ZenZX Manual</h1><p>ZenZX 9.9.9</p>', self.page)
         self.assertEqual(self.page.count("<h1"), 1)
 
     def test_every_chapter_of_the_manual_is_in_the_contents_once(self):
@@ -67,10 +67,52 @@ class PageTests(unittest.TestCase):
 
     def test_a_line_that_starts_with_a_hash_is_not_a_heading(self):
         # python-markdown reads "#B6B6B6" at the start of a line as a heading; GitHub does not.
-        # The manual is written so that neither does.
-        with open(os.path.join(REPO, "docs", "MANUAL.md"), encoding="utf-8") as f:
-            for n, line in enumerate(f, 1):
-                self.assertFalse(re.match(r"^#[^# ]", line), "MANUAL.md line %d starts with #: %s" % (n, line.strip()))
+        # The documents are written so that neither does.
+        for _, _, sources, _ in bm.DOCUMENTS:
+            for name in sources:
+                with open(os.path.join(REPO, "docs", name), encoding="utf-8") as f:
+                    for n, line in enumerate(f, 1):
+                        self.assertFalse(re.match(r"^#[^# ]", line), "%s line %d starts with #: %s" % (name, n, line.strip()))
+
+    def test_every_document_is_a_cover_a_contents_list_and_its_chapters(self):
+        for slug, title, sources, _ in bm.DOCUMENTS:
+            page = bm.manual_html("9.9.9", REPO, slug)
+            self.assertIn('<div class="cover"><h1>', page)
+            self.assertIn("<p>ZenZX 9.9.9</p>", page)
+            contents = page.split('<div class="contents">')[1].split("</div>")[0]
+            for name in sources:
+                with open(os.path.join(REPO, "docs", name), encoding="utf-8") as f:
+                    text = f.read()
+                text = re.sub(r"```.*?```", "", text, flags=re.S)     # not a heading inside a code block
+                chapters = [c for c in re.findall(r"^## (.+)$", text, re.M) if c != "Contents"]
+                for c in chapters:
+                    c = c.replace("`", "")     # the contents list carries the heading's text alone
+                    self.assertEqual(contents.count(">%s</a>" % c.replace("&", "&amp;")), 1, "%s: %s" % (slug, c))
+            self.assertNotIn(">Contents</a>", contents)
+            if len(sources) == 1:
+                self.assertEqual(page.count("<h1"), 1, slug)
+                self.assertNotIn('class="part"', page)
+            else:
+                self.assertEqual(page.count('<h1 class="part"'), len(sources), slug)
+                self.assertIn("<h1>%s</h1>" % title, page)
+            # every link points somewhere: a picture at its file, a document at GitHub or inside
+            for h in re.findall(r'<a\b[^>]*\bhref="([^"]+)"', page):
+                self.assertTrue(h.startswith(("#", "http://", "https://")), "%s: a relative link is left: %s" % (slug, h))
+
+    def test_the_debugging_manuals_own_contents_list_is_not_on_the_cover(self):
+        page = bm.manual_html("9.9.9", REPO, "debugging")
+        cover = page.split('<div class="cover">')[1].split("</div>")[0]
+        self.assertNotIn("<ol>", cover)
+        self.assertNotIn("Contents", cover)
+
+    def test_a_link_between_the_two_parts_of_the_link_document_stays_inside_it(self):
+        page = bm.manual_html("9.9.9", REPO, "link")
+        self.assertNotIn("blob/v9.9.9/docs/headless.md", page)
+        self.assertNotIn("blob/v9.9.9/docs/link.md", page)
+
+    def test_an_unknown_document_is_refused(self):
+        with self.assertRaises(bm.BuildError):
+            bm.manual_html("9.9.9", REPO, "nothing")
 
     def test_a_link_to_a_file_that_is_not_there_stops_the_build(self):
         with tempfile.TemporaryDirectory() as d:
@@ -95,13 +137,23 @@ class PageTests(unittest.TestCase):
 class PdfTests(unittest.TestCase):
     def test_the_pdf_is_a_pdf_of_the_manual_with_its_pictures(self):
         with tempfile.TemporaryDirectory() as d:
-            path, pages = bm.build("9.9.9", REPO, d)
+            [(path, pages)] = bm.build("9.9.9", REPO, d, slugs=["manual"])
             self.assertEqual(os.path.basename(path), "zenzx-9.9.9-manual.pdf")
             self.assertGreaterEqual(pages, bm.MIN_PAGES)
             with open(path, "rb") as f:
                 data = f.read()
             self.assertTrue(data.startswith(b"%PDF-"))
             self.assertGreaterEqual(len(re.findall(rb"/Subtype\s*/Image", data)), 8)
+
+    def test_every_document_builds_to_its_own_pdf(self):
+        with tempfile.TemporaryDirectory() as d:
+            made = bm.build("9.9.9", REPO, d)
+            self.assertEqual([os.path.basename(p) for p, _ in made],
+                             ["zenzx-9.9.9-%s.pdf" % s for s in bm.SLUGS])
+            for (path, pages), (slug, _, _, least) in zip(made, bm.DOCUMENTS):
+                self.assertGreaterEqual(pages, least, slug)
+                with open(path, "rb") as f:
+                    self.assertTrue(f.read(8).startswith(b"%PDF-"), slug)
 
     def test_no_chrome_stops_the_build_and_writes_nothing(self):
         with tempfile.TemporaryDirectory() as d:

@@ -27,17 +27,17 @@ recorded in the changelog entry.
 headless core, the GUI cross-compiled for darwin/windows (amd64 and
 arm64, cgo-free via raylib-go's `purego` backend), and the GUI natively
 for linux/amd64 and linux/arm64 (cgo, via apt-installed ALSA/X11/Wayland/
-GL dev libraries). See `docs/KNOWN_ISSUES.md` ("CI and cross-platform
-builds") for why the split falls where it does. FreeBSD is not in it: the GUI for
-FreeBSD (amd64 and arm64, cgo-free) is built and checked by its own workflow,
-`.github/workflows/freebsd.yml`, run by hand and on every push to the main
-branch, so that a failure there stops neither CI nor a release, and nothing is
-published from it. Nothing starts the program on FreeBSD (GitHub has no runner
-for it).
+GL dev libraries), and the GUI for FreeBSD (amd64 and arm64, cgo-free, with
+purego's fakecgo flag; it opens the system's raylib and libffi at run time).
+See `docs/KNOWN_ISSUES.md` ("CI and cross-platform builds") for why the split
+falls where it does. `.github/workflows/freebsd.yml` builds and checks the
+FreeBSD GUI besides, by hand and on every push to the main branch, so that a
+breakage there is seen before a release; nothing starts the program on FreeBSD
+(GitHub has no runner for it).
 
 Pushing a `v*` tag runs `.github/workflows/release.yml`, which builds and
-publishes prebuilt archives (headless and GUI, all platforms above, plus
-headless-only for freebsd/amd64) as GitHub release assets. This is
+publishes prebuilt archives (headless and GUI, all platforms above, FreeBSD
+included) as GitHub release assets. This is
 separate from `repoman relcore`'s local checkpoint: run the local release
 first to gate and verify, then tag once it's green.
 
@@ -84,9 +84,13 @@ G-19).
 
 The same tag also publishes the page at https://ha1tch.github.io/zenzx/
 (the `pages` and `deploy` jobs of `release.yml`): the GUI program for each
-platform as a raw executable, `bin/checksums.txt`, and `runners.json`, which
+platform as a raw executable, `bin/checksums.txt`, `runners.json`, which
 lists each program with its size and SHA-256 for a ZenZX client that needs
-the program for another platform. `tools/build_site.py` makes it from the
+the program for another platform, and `manuals.json`, which lists the
+release's manuals (PDF) with their addresses, sizes and SHA-256s for the
+program's Manuals menu: a program whose own release lacks a manual (an
+older release, a build between releases) fetches the page's newest from it
+(`manualfetch.go`). `tools/build_site.py` makes it from the
 archives the release's own GUI jobs built, so the page's programs are the
 release's, byte for byte; it stops, and nothing is deployed, if a platform
 is missing or a file is not an executable for its platform

@@ -40,6 +40,14 @@ type FrameRunner interface {
 	RunDebugFrame() (debug.StopReason, bool)
 }
 
+// DrivenMarker is an optional Machine capability beside FrameRunner: the machine is told when
+// the session's CONTINUE loop starts and stops running its frames, so a front end that runs the
+// machine's frames itself (the window with -dzrp-break=false) stands aside meanwhile rather than
+// stepping the same CPU from two goroutines.
+type DrivenMarker interface {
+	SetDebugDriven(on bool)
+}
+
 // continuer holds a session's run state. It is created on the first CMD_CONTINUE and drives frames
 // on its own goroutine until a stop, a pause, or the session ends.
 type continuer struct {
@@ -47,6 +55,17 @@ type continuer struct {
 	running bool
 	stop    chan struct{} // closed to ask the frame loop to stop (CMD_PAUSE or session end)
 	done    chan struct{} // closed when the frame loop has returned
+}
+
+// endRun stops a frame loop that is still running when the session ends -- the client went away
+// mid-CONTINUE -- and waits for it to return, so no goroutine outlives the session running the
+// machine. Its NTF_PAUSE goes to a closed connection, which is nothing.
+func (s *Session) endRun() {
+	if s.cont == nil {
+		return
+	}
+	s.cont.askStop()
+	<-s.cont.done
 }
 
 // askStop asks a running frame loop to stop and reports whether one was running. It is safe to
@@ -134,8 +153,13 @@ func (s *Session) startRun(e *debug.Engine) {
 	if fr, ok := s.machine.(FrameRunner); ok {
 		runFrame = fr.RunDebugFrame
 	}
+	driven := func(bool) {}
+	if dm, ok := s.machine.(DrivenMarker); ok {
+		driven = dm.SetDebugDriven
+	}
 	c := &continuer{running: true, stop: make(chan struct{}), done: make(chan struct{})}
 	s.cont = c
+	driven(true)
 	// finish marks the loop no longer running, so a later CMD_PAUSE sends its own NTF_PAUSE
 	// instead of closing an already-closed stop channel. It is idempotent with askStop.
 	finish := func() {
@@ -145,6 +169,7 @@ func (s *Session) startRun(e *debug.Engine) {
 	}
 	go func() {
 		defer close(c.done)
+		defer driven(false)
 		for {
 			select {
 			case <-c.stop:

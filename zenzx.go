@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image"
 	"os"
+	"sync/atomic"
 
 	"github.com/ha1tch/zen80/z80"
 	"github.com/ha1tch/zenzx/pkg/debug"
@@ -275,6 +276,10 @@ type ZenZX struct {
 	// is why, for whoever asks (TakeDebugStop).
 	debugHeld bool
 	debugStop debug.StopReason
+	// debugDriven is set while a remote debugger's CONTINUE loop runs the machine's frames on
+	// its own goroutine (dzrp_adapter.go SetDebugDriven): the front end's loop leaves the machine
+	// alone then, or two runners would step one CPU. Atomic: set by the session, read by the loop.
+	debugDriven atomic.Bool
 }
 
 func NewZenZX(audioBackend AudioBackend) *ZenZX {

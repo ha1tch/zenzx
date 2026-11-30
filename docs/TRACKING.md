@@ -1,7 +1,7 @@
 # ZenZX — live register
 
 Version: 0.51.1
-Last reviewed: 2026-11-28
+Last reviewed: 2026-11-29
 
 Open, actionable items only. Closed items move verbatim to
 `RESOLVED.md` (see `repoman register close`); a closed item still
@@ -80,6 +80,7 @@ Status legend: ✓ done · ◐ partial · ☐ not started · ✗ dropped.
 | T-112 | Remote debugging: a DZRP transport over pkg/debug and pkg/debugcmd, so that DeZog attaches from VS Code | embedding | P2 | ☐ | — |
 | T-114 | A debugger session file: views with their symbol source, the symbol table, and a restore that says what moved | embedding | P3 | ☐ | — |
 | T-115 | Lockstep: two machines stepped together and stopped at the first instruction where they differ (docs/proposals/lockstep.md) | embedding | P3 | ☐ | — |
+| T-116 | DZRP with -dzrp-break=false: a stop in a free-running machine reaches the window's debugger, not DeZog | embedding | P3 | ☐ | — |
 
 ## timing
 
@@ -688,6 +689,16 @@ Theme: embedding · Priority: P3 · Status: ☐
 **Design:** docs/proposals/lockstep.md. The two machines are stepped one instruction each in turn under the frame loop (the debug engine's Step), compared before each instruction on a chosen set (PC, the registers, named memory ranges, the instruction's port writes, cycles; R and the full 64K off by default), and both stopped at the first difference, reported to each machine's DZRP session as a stop with reason 255 and the difference as its text, and to the HUD with the compared variables of both machines side by side in the Watches window. Synchronised first from a common point (`lockstep from main`) or a snapshot loaded into both.
 
 **Done when:** `lockstep on|off|from LABEL|compare SET` in the HUD and over DZENRP (command 56); a test with two 48Ks differing in one ROM byte stops on the instruction that reads it, in both DeZog sessions; the Watches window shows A and B as two groups of the same names.
+
+### T-116. DZRP with -dzrp-break=false: a stop in a free-running machine reaches the window's debugger, not DeZog
+
+Theme: embedding · Priority: P3 · Status: ☐
+
+**Trigger:** six machines in one window with `-dzrp on -dzrp-break=false`, each given its program over DZRP (WRITE_MEM, SET_REGISTER PC, CONTINUE, as DeZog loads) by a client that then disconnected: the CONTINUE loop ran on after the session ended, beside the window's own frame loop, two runners on one CPU, and the programs stalled. Fixed in 0.51.1 build 11: the loop ends with the session (`Session.endRun`) and marks the machine driven while it runs (`DrivenMarker`), which the window's and the headless loops respect.
+
+**What is still open:** with `-dzrp-break=false` and no CONTINUE in flight, the machine free-runs under the front end's loop, so a breakpoint, watchpoint or stop condition DeZog armed fires in the front end's frame: the window opens its own debugger on the stop and DeZog is not told (no NTF_PAUSE). DeZog's model (attach, held, CONTINUE drives) is `-dzrp-break` on, which is the default and works; the free-running variant needs the gate stop routed to the session when one is attached -- the session told of a stop it did not drive, or the front end's loop handing the machine to the session's CONTINUE instead of running it itself.
+
+**Done when:** with `-dzrp-break=false`, a breakpoint set from DeZog on a free-running machine reaches DeZog as a stop, and the window's debugger does not also open on it; a test over the headless loop.
 
 ---
 

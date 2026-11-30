@@ -1,0 +1,10 @@
+ZENAS_TAGS		EQU 00000H
+after		EQU 08008H
+loop		EQU 08006H
+main		EQU 08000H
+name		EQU 08039H
+pn_char		EQU 08014H
+pn_row		EQU 08029H
+print_name		EQU 0800BH
+stack_bottom		EQU 08046H
+stack_top		EQU 08066H

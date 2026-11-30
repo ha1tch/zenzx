@@ -8,6 +8,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+
+	"github.com/ha1tch/zenzx/pkg/debug"
 )
 
 // Reaching RAM that is not where the CPU can see it. -bin and -binaddr put a file in the memory
@@ -103,7 +105,7 @@ func (m *SpectrumMemory) pageSpan(page, offset int) (l pageLayout, idx, room int
 	case l.Kind == pagesNone:
 		return l, 0, 0, fmt.Errorf("this model has no paged memory: its RAM is where the CPU sees it")
 	case page < 0 || page >= l.Count:
-		return l, 0, 0, fmt.Errorf("there is no %s %d: they are 0 to %d", l.pageWord(), page, l.Count-1)
+		return l, 0, 0, fmt.Errorf("there is no %s: they are 0 to %X", debug.PageName(l.pageWord(), page), l.Count-1)
 	case offset < 0 || offset >= l.Size:
 		return l, 0, 0, fmt.Errorf("an address in a %s is 0 to 0x%X, not 0x%X", l.pageWord(), l.Size-1, offset)
 	}
@@ -137,7 +139,7 @@ func (m *SpectrumMemory) checkPokePage(page, offset, n int) error {
 		if n-room == 1 {
 			by = "1 byte"
 		}
-		return fmt.Errorf("%d bytes from there would pass the last %s, %d, by %s", n, l.pageWord(), l.Count-1, by)
+		return fmt.Errorf("%d bytes from there would pass the last %s, %X, by %s", n, l.pageWord(), l.Count-1, by)
 	}
 	return nil
 }
@@ -161,9 +163,9 @@ func (m *SpectrumMemory) pageSpanWords(page, offset, n int) string {
 	l := m.PageLayout()
 	last := (page*l.Size + offset + max(n, 1) - 1) / l.Size
 	if last == page {
-		return fmt.Sprintf("%s %d", l.pageWord(), page)
+		return debug.PageName(l.pageWord(), page)
 	}
-	return fmt.Sprintf("%ss %d to %d", l.pageWord(), page, last)
+	return fmt.Sprintf("%ss %X to %X", l.pageWord(), page, last)
 }
 
 // writableAt reports whether a write at addr lands in RAM with the memory as it is paged now. The
@@ -232,19 +234,42 @@ func (m *SpectrumMemory) checkPokeMap(addr uint16, n int) error {
 	return nil
 }
 
-// ParsePage reads a page number: empty, "current", "cpu" or "-1" for no page (the memory as the
-// CPU sees it), otherwise a number in decimal, 0x.. or $.. .
+// ParsePage reads a page number for a loader (-binpage, the bin verb, Load Binary): empty,
+// "current", "cpu" or "-1" for no page (the memory as the CPU sees it), otherwise a number as
+// the debugger's PAGE:ADDR reads one, debug.ParsePageNumber: hex by default, $.. or 0x.. the
+// same, #.. decimal. It is that one reader, so a page is the same number wherever it is typed.
 func ParsePage(s string) (int, error) {
 	s = strings.TrimSpace(s)
 	switch strings.ToLower(s) {
 	case "", "current", "cpu", "-1":
 		return -1, nil
 	}
-	v, err := parseNumber(s)
-	if err != nil || v > 0xFFFF {
-		return 0, fmt.Errorf("%q is not a page number", s)
+	return debug.ParsePageNumber(s)
+}
+
+// ParseLoadTarget is where a loader puts a file: the address, as PAGE:ADDR when it names a RAM
+// page the way the debugger does (6:0010) or as a plain address, and the page as a separate
+// -binpage or bin word. The page comes out as -1 for the memory as the CPU sees it. -bin, the bin
+// script verb and the GUI's launch all read their target through here, so they agree with each
+// other and with the debugger on what a page number and an address are.
+func ParseLoadTarget(addrArg, pageArg string) (page int, addr uint16, err error) {
+	if page, err = ParsePage(pageArg); err != nil {
+		return -1, 0, err
 	}
-	return int(v), nil
+	p, rest, err := debug.SplitPage(strings.TrimSpace(addrArg))
+	if err != nil {
+		return -1, 0, err
+	}
+	if p != debug.NoPage {
+		if page >= 0 && page != p {
+			return -1, 0, fmt.Errorf("the address names page %X and the page is %X", p, page)
+		}
+		page = p
+	}
+	if addr, err = ParseAddr(rest); err != nil {
+		return -1, 0, err
+	}
+	return page, addr, nil
 }
 
 // parseNumber reads a decimal, 0x.. or $.. number.

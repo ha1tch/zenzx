@@ -150,11 +150,22 @@ jobs:
           if ($got -ne $sha) { throw "wix314-binaries.zip has SHA-256 $got, expected $sha" }
           Expand-Archive wix.zip -DestinationPath wix
 
+      - name: The release's manuals, when it has them
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = $env:TAG.TrimStart('v')
+          New-Item -ItemType Directory docs-pdf | Out-Null
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --dir docs-pdf --pattern "zenzx-$v-*.pdf"
+          if ($LASTEXITCODE -ne 0) { Write-Host 'the release has no manuals yet: the package goes without them' }
+          Get-ChildItem docs-pdf | Format-Table Name, Length
+
       - name: Make the package
         run: |
           $v = $env:TAG.TrimStart('v')
           New-Item -ItemType Directory out | Out-Null
-          python tools/package.py msi-source --archive "dl/zenzx-$v-windows7-amd64.zip" --version $v --arch x64 --out msi
+          $docs = @(); if (Get-ChildItem docs-pdf -Filter *.pdf) { $docs = @('--docs', 'docs-pdf') }
+          python tools/package.py msi-source --archive "dl/zenzx-$v-windows7-amd64.zip" --version $v --arch x64 --out msi @docs
           if ($LASTEXITCODE -ne 0) { throw 'msi-source failed' }
           & .\wix\candle.exe -nologo -arch x64 -out msi\zenzx.wixobj msi\zenzx.wxs
           if ($LASTEXITCODE -ne 0) { throw 'candle failed' }

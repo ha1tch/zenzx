@@ -39,6 +39,29 @@ func (a machineView) Step() int                         { return a.v.Step() }
 func (a machineView) Halted() bool                      { return a.v.Halted() }
 func (a machineView) SetReg(name string, v uint16) bool { return a.v.SetReg(RegName(name), v) }
 
+// The machine's paged memory for the engine (pkg/debug pages.go): a 128K's banks and a Next's
+// 8K pages, through pagedmem.go's PeekPage and PokePage, whether or not the CPU can see them.
+
+func (a machineView) PageRead(page int, off uint16, n int) []byte {
+	b, err := a.v.zx.memory.PeekPage(page, int(off), n)
+	if err != nil {
+		return nil
+	}
+	return b
+}
+
+func (a machineView) PageWrite(page int, off uint16, data []byte) error {
+	return a.v.zx.memory.PokePage(page, int(off), data)
+}
+
+func (a machineView) PageInfo() (count, size int, word string) {
+	l := a.v.zx.memory.PageLayout()
+	if l.Count == 0 {
+		return 0, 0, ""
+	}
+	return l.Count, l.Size, l.pageWord()
+}
+
 // debugTargetFor selects the disassembly target for a machine: Z80N for a Next, Z80 otherwise.
 func debugTargetFor(zx *ZenZX) disasm.Target {
 	if zx != nil && zx.memory != nil && zx.memory.isNext {

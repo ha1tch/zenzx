@@ -1,0 +1,416 @@
+# Pass/fail: all 40 thirds built, each in its own place in banks 1, 3, 4, 6 and 7, with
+# the contents the Python render says. Written by gen_curves.py --check from this build's
+# symbol file; run from the folder that holds curvebank.bin:
+#   zenzx-headless -model=128k -bin=curvebank.bin -binaddr=0x8000 -script=debug/curvebank-check.zen -frames=1500
+#
+# A frame is checked by its top and bottom rows (solid), by 6 bytes picked because no other
+# frame has the same values at all of them, and by the checksum the program made of it,
+# read back from the bank, in frame_sum (its CRC-16, as in gen_curves.py). One check a frame,
+# so that none is scheduled on top of another.
+0    sym        debug/curvebank.sym
+wait-mem   built == 40   timeout=20s
+1    expect-screen   0   curvebank.asm
+# frame 0: bank 1, offset 0x0000
+2    expect-mem   1:0000   == 255
+3    expect-mem   1:07E0   == 255
+4    expect-mem   1:00DE   == 0
+5    expect-mem   1:01CB   == 0
+6    expect-mem   1:0236   == 0
+7    expect-mem   1:02C8   == 255
+8    expect-mem   1:004B   == 0
+9    expect-mem   1:02D4   == 127
+10   expect-mem   0x8259   u16 == 16841
+# frame 1: bank 1, offset 0x0800
+11   expect-mem   1:0800   == 255
+12   expect-mem   1:0FE0   == 255
+13   expect-mem   1:08DE   == 0
+14   expect-mem   1:09CB   == 0
+15   expect-mem   1:0A36   == 0
+16   expect-mem   1:0AC8   == 240
+17   expect-mem   1:084B   == 0
+18   expect-mem   1:0AD4   == 0
+19   expect-mem   0x825B   u16 == 6080
+# frame 2: bank 1, offset 0x1000
+20   expect-mem   1:1000   == 255
+21   expect-mem   1:17E0   == 255
+22   expect-mem   1:10DE   == 0
+23   expect-mem   1:11CB   == 0
+24   expect-mem   1:1236   == 0
+25   expect-mem   1:12C8   == 224
+26   expect-mem   1:104B   == 0
+27   expect-mem   1:12D4   == 0
+28   expect-mem   0x825D   u16 == 9438
+# frame 3: bank 1, offset 0x1800
+29   expect-mem   1:1800   == 255
+30   expect-mem   1:1FE0   == 255
+31   expect-mem   1:18DE   == 64
+32   expect-mem   1:19CB   == 0
+33   expect-mem   1:1A36   == 0
+34   expect-mem   1:1AC8   == 96
+35   expect-mem   1:184B   == 0
+36   expect-mem   1:1AD4   == 0
+37   expect-mem   0x825F   u16 == 3693
+# frame 4: bank 1, offset 0x2000
+38   expect-mem   1:2000   == 255
+39   expect-mem   1:27E0   == 255
+40   expect-mem   1:20DE   == 48
+41   expect-mem   1:21CB   == 0
+42   expect-mem   1:2236   == 0
+43   expect-mem   1:22C8   == 48
+44   expect-mem   1:204B   == 0
+45   expect-mem   1:22D4   == 0
+46   expect-mem   0x8261   u16 == 19715
+# frame 5: bank 1, offset 0x2800
+47   expect-mem   1:2800   == 255
+48   expect-mem   1:2FE0   == 255
+49   expect-mem   1:28DE   == 24
+50   expect-mem   1:29CB   == 0
+51   expect-mem   1:2A36   == 0
+52   expect-mem   1:2AC8   == 24
+53   expect-mem   1:284B   == 0
+54   expect-mem   1:2AD4   == 0
+55   expect-mem   0x8263   u16 == 2593
+# frame 6: bank 1, offset 0x3000
+56   expect-mem   1:3000   == 255
+57   expect-mem   1:37E0   == 255
+58   expect-mem   1:30DE   == 14
+59   expect-mem   1:31CB   == 0
+60   expect-mem   1:3236   == 0
+61   expect-mem   1:32C8   == 6
+62   expect-mem   1:304B   == 0
+63   expect-mem   1:32D4   == 0
+64   expect-mem   0x8265   u16 == 21580
+# frame 7: bank 1, offset 0x3800
+65   expect-mem   1:3800   == 255
+66   expect-mem   1:3FE0   == 255
+67   expect-mem   1:38DE   == 3
+68   expect-mem   1:39CB   == 0
+69   expect-mem   1:3A36   == 0
+70   expect-mem   1:3AC8   == 0
+71   expect-mem   1:384B   == 0
+72   expect-mem   1:3AD4   == 0
+73   expect-mem   0x8267   u16 == 5739
+# frame 8: bank 3, offset 0x0000
+74   expect-mem   3:0000   == 255
+75   expect-mem   3:07E0   == 255
+76   expect-mem   3:00DE   == 0
+77   expect-mem   3:01CB   == 0
+78   expect-mem   3:0236   == 0
+79   expect-mem   3:02C8   == 0
+80   expect-mem   3:004B   == 0
+81   expect-mem   3:02D4   == 0
+82   expect-mem   0x8269   u16 == 61407
+# frame 9: bank 3, offset 0x0800
+83   expect-mem   3:0800   == 255
+84   expect-mem   3:0FE0   == 255
+85   expect-mem   3:08DE   == 128
+86   expect-mem   3:09CB   == 0
+87   expect-mem   3:0A36   == 0
+88   expect-mem   3:0AC8   == 0
+89   expect-mem   3:084B   == 128
+90   expect-mem   3:0AD4   == 0
+91   expect-mem   0x826B   u16 == 32911
+# frame 10: bank 3, offset 0x1000
+92   expect-mem   3:1000   == 255
+93   expect-mem   3:17E0   == 255
+94   expect-mem   3:10DE   == 224
+95   expect-mem   3:11CB   == 0
+96   expect-mem   3:1236   == 0
+97   expect-mem   3:12C8   == 0
+98   expect-mem   3:104B   == 0
+99   expect-mem   3:12D4   == 192
+100  expect-mem   0x826D   u16 == 29048
+# frame 11: bank 3, offset 0x1800
+101  expect-mem   3:1800   == 255
+102  expect-mem   3:1FE0   == 255
+103  expect-mem   3:18DE   == 48
+104  expect-mem   3:19CB   == 0
+105  expect-mem   3:1A36   == 0
+106  expect-mem   3:1AC8   == 0
+107  expect-mem   3:184B   == 0
+108  expect-mem   3:1AD4   == 48
+109  expect-mem   0x826F   u16 == 18054
+# frame 12: bank 3, offset 0x2000
+110  expect-mem   3:2000   == 255
+111  expect-mem   3:27E0   == 255
+112  expect-mem   3:20DE   == 8
+113  expect-mem   3:21CB   == 0
+114  expect-mem   3:2236   == 0
+115  expect-mem   3:22C8   == 0
+116  expect-mem   3:204B   == 0
+117  expect-mem   3:22D4   == 8
+118  expect-mem   0x8271   u16 == 3332
+# frame 13: bank 3, offset 0x2800
+119  expect-mem   3:2800   == 255
+120  expect-mem   3:2FE0   == 255
+121  expect-mem   3:28DE   == 6
+122  expect-mem   3:29CB   == 0
+123  expect-mem   3:2A36   == 0
+124  expect-mem   3:2AC8   == 0
+125  expect-mem   3:284B   == 0
+126  expect-mem   3:2AD4   == 12
+127  expect-mem   0x8273   u16 == 38492
+# frame 14: bank 3, offset 0x3000
+128  expect-mem   3:3000   == 255
+129  expect-mem   3:37E0   == 255
+130  expect-mem   3:30DE   == 1
+131  expect-mem   3:31CB   == 0
+132  expect-mem   3:3236   == 0
+133  expect-mem   3:32C8   == 0
+134  expect-mem   3:304B   == 0
+135  expect-mem   3:32D4   == 6
+136  expect-mem   0x8275   u16 == 57351
+# frame 15: bank 3, offset 0x3800
+137  expect-mem   3:3800   == 255
+138  expect-mem   3:3FE0   == 255
+139  expect-mem   3:38DE   == 0
+140  expect-mem   3:39CB   == 0
+141  expect-mem   3:3A36   == 0
+142  expect-mem   3:3AC8   == 0
+143  expect-mem   3:384B   == 0
+144  expect-mem   3:3AD4   == 15
+145  expect-mem   0x8277   u16 == 3372
+# frame 16: bank 4, offset 0x0000
+146  expect-mem   4:0000   == 255
+147  expect-mem   4:07E0   == 255
+148  expect-mem   4:00DE   == 0
+149  expect-mem   4:01CB   == 0
+150  expect-mem   4:0236   == 0
+151  expect-mem   4:02C8   == 252
+152  expect-mem   4:004B   == 0
+153  expect-mem   4:02D4   == 255
+154  expect-mem   0x8279   u16 == 55896
+# frame 17: bank 4, offset 0x0800
+155  expect-mem   4:0800   == 255
+156  expect-mem   4:0FE0   == 255
+157  expect-mem   4:08DE   == 0
+158  expect-mem   4:09CB   == 0
+159  expect-mem   4:0A36   == 15
+160  expect-mem   4:0AC8   == 0
+161  expect-mem   4:084B   == 0
+162  expect-mem   4:0AD4   == 15
+163  expect-mem   0x827B   u16 == 24570
+# frame 18: bank 4, offset 0x1000
+164  expect-mem   4:1000   == 255
+165  expect-mem   4:17E0   == 255
+166  expect-mem   4:10DE   == 0
+167  expect-mem   4:11CB   == 0
+168  expect-mem   4:1236   == 192
+169  expect-mem   4:12C8   == 0
+170  expect-mem   4:104B   == 0
+171  expect-mem   4:12D4   == 3
+172  expect-mem   0x827D   u16 == 53439
+# frame 19: bank 4, offset 0x1800
+173  expect-mem   4:1800   == 255
+174  expect-mem   4:1FE0   == 255
+175  expect-mem   4:18DE   == 0
+176  expect-mem   4:19CB   == 0
+177  expect-mem   4:1A36   == 0
+178  expect-mem   4:1AC8   == 0
+179  expect-mem   4:184B   == 64
+180  expect-mem   4:1AD4   == 1
+181  expect-mem   0x827F   u16 == 59548
+# frame 20: bank 4, offset 0x2000
+182  expect-mem   4:2000   == 255
+183  expect-mem   4:27E0   == 255
+184  expect-mem   4:20DE   == 0
+185  expect-mem   4:21CB   == 128
+186  expect-mem   4:2236   == 0
+187  expect-mem   4:22C8   == 0
+188  expect-mem   4:204B   == 48
+189  expect-mem   4:22D4   == 0
+190  expect-mem   0x8281   u16 == 910
+# frame 21: bank 4, offset 0x2800
+191  expect-mem   4:2800   == 255
+192  expect-mem   4:2FE0   == 255
+193  expect-mem   4:28DE   == 0
+194  expect-mem   4:29CB   == 192
+195  expect-mem   4:2A36   == 128
+196  expect-mem   4:2AC8   == 0
+197  expect-mem   4:284B   == 12
+198  expect-mem   4:2AD4   == 0
+199  expect-mem   0x8283   u16 == 59875
+# frame 22: bank 4, offset 0x3000
+200  expect-mem   4:3000   == 255
+201  expect-mem   4:37E0   == 255
+202  expect-mem   4:30DE   == 0
+203  expect-mem   4:31CB   == 224
+204  expect-mem   4:3236   == 96
+205  expect-mem   4:32C8   == 0
+206  expect-mem   4:304B   == 3
+207  expect-mem   4:32D4   == 0
+208  expect-mem   0x8285   u16 == 37829
+# frame 23: bank 4, offset 0x3800
+209  expect-mem   4:3800   == 255
+210  expect-mem   4:3FE0   == 255
+211  expect-mem   4:38DE   == 240
+212  expect-mem   4:39CB   == 248
+213  expect-mem   4:3A36   == 3
+214  expect-mem   4:3AC8   == 0
+215  expect-mem   4:384B   == 0
+216  expect-mem   4:3AD4   == 0
+217  expect-mem   0x8287   u16 == 30992
+# frame 24: bank 6, offset 0x0000
+218  expect-mem   6:0000   == 255
+219  expect-mem   6:07E0   == 255
+220  expect-mem   6:00DE   == 0
+221  expect-mem   6:01CB   == 255
+222  expect-mem   6:0236   == 0
+223  expect-mem   6:02C8   == 255
+224  expect-mem   6:004B   == 0
+225  expect-mem   6:02D4   == 0
+226  expect-mem   0x8289   u16 == 57537
+# frame 25: bank 6, offset 0x0800
+227  expect-mem   6:0800   == 255
+228  expect-mem   6:0FE0   == 255
+229  expect-mem   6:08DE   == 0
+230  expect-mem   6:09CB   == 248
+231  expect-mem   6:0A36   == 0
+232  expect-mem   6:0AC8   == 0
+233  expect-mem   6:084B   == 0
+234  expect-mem   6:0AD4   == 0
+235  expect-mem   0x828B   u16 == 43704
+# frame 26: bank 6, offset 0x1000
+236  expect-mem   6:1000   == 255
+237  expect-mem   6:17E0   == 255
+238  expect-mem   6:10DE   == 0
+239  expect-mem   6:11CB   == 48
+240  expect-mem   6:1236   == 0
+241  expect-mem   6:12C8   == 0
+242  expect-mem   6:104B   == 0
+243  expect-mem   6:12D4   == 0
+244  expect-mem   0x828D   u16 == 30481
+# frame 27: bank 6, offset 0x1800
+245  expect-mem   6:1800   == 255
+246  expect-mem   6:1FE0   == 255
+247  expect-mem   6:18DE   == 0
+248  expect-mem   6:19CB   == 24
+249  expect-mem   6:1A36   == 0
+250  expect-mem   6:1AC8   == 0
+251  expect-mem   6:184B   == 128
+252  expect-mem   6:1AD4   == 0
+253  expect-mem   0x828F   u16 == 22050
+# frame 28: bank 6, offset 0x2000
+254  expect-mem   6:2000   == 255
+255  expect-mem   6:27E0   == 255
+256  expect-mem   6:20DE   == 0
+257  expect-mem   6:21CB   == 8
+258  expect-mem   6:2236   == 0
+259  expect-mem   6:22C8   == 0
+260  expect-mem   6:204B   == 192
+261  expect-mem   6:22D4   == 0
+262  expect-mem   0x8291   u16 == 44954
+# frame 29: bank 6, offset 0x2800
+263  expect-mem   6:2800   == 255
+264  expect-mem   6:2FE0   == 255
+265  expect-mem   6:28DE   == 0
+266  expect-mem   6:29CB   == 6
+267  expect-mem   6:2A36   == 0
+268  expect-mem   6:2AC8   == 0
+269  expect-mem   6:284B   == 48
+270  expect-mem   6:2AD4   == 0
+271  expect-mem   0x8293   u16 == 61358
+# frame 30: bank 6, offset 0x3000
+272  expect-mem   6:3000   == 255
+273  expect-mem   6:37E0   == 255
+274  expect-mem   6:30DE   == 0
+275  expect-mem   6:31CB   == 1
+276  expect-mem   6:3236   == 0
+277  expect-mem   6:32C8   == 0
+278  expect-mem   6:304B   == 8
+279  expect-mem   6:32D4   == 0
+280  expect-mem   0x8295   u16 == 18828
+# frame 31: bank 6, offset 0x3800
+281  expect-mem   6:3800   == 255
+282  expect-mem   6:3FE0   == 255
+283  expect-mem   6:38DE   == 0
+284  expect-mem   6:39CB   == 0
+285  expect-mem   6:3A36   == 0
+286  expect-mem   6:3AC8   == 0
+287  expect-mem   6:384B   == 1
+288  expect-mem   6:3AD4   == 0
+289  expect-mem   0x8297   u16 == 52642
+# frame 32: bank 7, offset 0x0000
+290  expect-mem   7:0000   == 255
+291  expect-mem   7:07E0   == 255
+292  expect-mem   7:00DE   == 0
+293  expect-mem   7:01CB   == 0
+294  expect-mem   7:0236   == 0
+295  expect-mem   7:02C8   == 0
+296  expect-mem   7:004B   == 0
+297  expect-mem   7:02D4   == 255
+298  expect-mem   0x8299   u16 == 36864
+# frame 33: bank 7, offset 0x0800
+299  expect-mem   7:0800   == 255
+300  expect-mem   7:0FE0   == 255
+301  expect-mem   7:08DE   == 31
+302  expect-mem   7:09CB   == 0
+303  expect-mem   7:0A36   == 0
+304  expect-mem   7:0AC8   == 0
+305  expect-mem   7:084B   == 0
+306  expect-mem   7:0AD4   == 0
+307  expect-mem   0x829B   u16 == 40335
+# frame 34: bank 7, offset 0x1000
+308  expect-mem   7:1000   == 255
+309  expect-mem   7:17E0   == 255
+310  expect-mem   7:10DE   == 0
+311  expect-mem   7:11CB   == 0
+312  expect-mem   7:1236   == 112
+313  expect-mem   7:12C8   == 0
+314  expect-mem   7:104B   == 0
+315  expect-mem   7:12D4   == 0
+316  expect-mem   0x829D   u16 == 22913
+# frame 35: bank 7, offset 0x1800
+317  expect-mem   7:1800   == 255
+318  expect-mem   7:1FE0   == 255
+319  expect-mem   7:18DE   == 0
+320  expect-mem   7:19CB   == 0
+321  expect-mem   7:1A36   == 14
+322  expect-mem   7:1AC8   == 0
+323  expect-mem   7:184B   == 0
+324  expect-mem   7:1AD4   == 0
+325  expect-mem   0x829F   u16 == 21325
+# frame 36: bank 7, offset 0x2000
+326  expect-mem   7:2000   == 255
+327  expect-mem   7:27E0   == 255
+328  expect-mem   7:20DE   == 0
+329  expect-mem   7:21CB   == 0
+330  expect-mem   7:2236   == 3
+331  expect-mem   7:22C8   == 0
+332  expect-mem   7:204B   == 0
+333  expect-mem   7:22D4   == 0
+334  expect-mem   0x82A1   u16 == 64045
+# frame 37: bank 7, offset 0x2800
+335  expect-mem   7:2800   == 255
+336  expect-mem   7:2FE0   == 255
+337  expect-mem   7:28DE   == 0
+338  expect-mem   7:29CB   == 0
+339  expect-mem   7:2A36   == 6
+340  expect-mem   7:2AC8   == 0
+341  expect-mem   7:284B   == 0
+342  expect-mem   7:2AD4   == 0
+343  expect-mem   0x82A3   u16 == 1743
+# frame 38: bank 7, offset 0x3000
+344  expect-mem   7:3000   == 255
+345  expect-mem   7:37E0   == 255
+346  expect-mem   7:30DE   == 0
+347  expect-mem   7:31CB   == 0
+348  expect-mem   7:3236   == 56
+349  expect-mem   7:32C8   == 128
+350  expect-mem   7:304B   == 0
+351  expect-mem   7:32D4   == 0
+352  expect-mem   0x82A5   u16 == 43659
+# frame 39: bank 7, offset 0x3800
+353  expect-mem   7:3800   == 255
+354  expect-mem   7:3FE0   == 255
+355  expect-mem   7:38DE   == 0
+356  expect-mem   7:39CB   == 0
+357  expect-mem   7:3A36   == 0
+358  expect-mem   7:3AC8   == 224
+359  expect-mem   7:384B   == 31
+360  expect-mem   7:3AD4   == 0
+361  expect-mem   0x82A7   u16 == 30633
+# the animation is running: the frame shown moves on, and C000 holds the home bank
+wait-mem   shown == 20   timeout=20s
+1    expect-mem   bankm   == 16
+0    quit

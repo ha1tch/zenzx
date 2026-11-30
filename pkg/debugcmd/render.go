@@ -23,7 +23,11 @@ func RenderRegs(r debug.Regs) string {
 // RenderDisasm formats a run of instructions: address, raw bytes, mnemonic
 // and operands, aligned. An instruction whose address has a name has the name
 // on a line of its own before it, as a label is written in a listing.
-func RenderDisasm(ins []debug.Instruction) string {
+func RenderDisasm(ins []debug.Instruction) string { return RenderDisasmPaged(debug.NoPage, ins) }
+
+// RenderDisasmPaged is RenderDisasm with the page in front of each address when the code is
+// read from a RAM page.
+func RenderDisasmPaged(page int, ins []debug.Instruction) string {
 	var b strings.Builder
 	for i, in := range ins {
 		if i > 0 {
@@ -41,13 +45,17 @@ func RenderDisasm(ins []debug.Instruction) string {
 		if in.Operands != "" {
 			text += " " + in.Operands
 		}
-		fmt.Fprintf(&b, " %04X  %-11s  %s", in.Addr, bytesCol, text)
+		fmt.Fprintf(&b, " %s  %-11s  %s", debug.FormatPagedAddr(page, in.Addr), bytesCol, text)
 	}
 	return b.String()
 }
 
 // RenderMem formats a hex+ASCII memory dump, 8 bytes a row, from base.
-func RenderMem(base uint16, data []byte) string {
+func RenderMem(base uint16, data []byte) string { return RenderMemPaged(debug.NoPage, base, data) }
+
+// RenderMemPaged is RenderMem with the page in front of each row's address (3:0100) when the
+// dump is of a RAM page.
+func RenderMemPaged(page int, base uint16, data []byte) string {
 	var b strings.Builder
 	for off := 0; off < len(data); off += 8 {
 		end := off + 8
@@ -74,7 +82,7 @@ func RenderMem(base uint16, data []byte) string {
 		if off > 0 {
 			b.WriteByte('\n')
 		}
-		fmt.Fprintf(&b, " %04X  %s %s", base+uint16(off), hex.String(), asc.String())
+		fmt.Fprintf(&b, " %s  %s %s", debug.FormatPagedAddr(page, base+uint16(off)), hex.String(), asc.String())
 	}
 	return b.String()
 }

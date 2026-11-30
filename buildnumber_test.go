@@ -18,7 +18,7 @@ func TestTheVersionLineSaysTheBuild(t *testing.T) {
 		t.Errorf("the version line %q does not name the build", got)
 	}
 	// the manual's file name is the version's alone: a build does not rename it
-	if strings.Contains(manualName(version), "build") {
-		t.Errorf("the manual is named %q", manualName(version))
+	if strings.Contains(manualName(version, "manual"), "build") {
+		t.Errorf("the manual is named %q", manualName(version, "manual"))
 	}
 }

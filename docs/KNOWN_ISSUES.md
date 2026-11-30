@@ -1,7 +1,7 @@
 # ZenZX — known limits and dormant guards
 
 Version: 0.51.1
-Last reviewed: 2026-11-28
+Last reviewed: 2026-11-29
 
 Intentional limits, invariant boundaries, and recorded decisions. Defects
 and gaps that are meant to be fixed belong in `TRACKING.md`, not here.
@@ -63,6 +63,7 @@ and gaps that are meant to be fixed belong in `TRACKING.md`, not here.
   with the colour the port holds at the moment of the save; a border that changes down the frame
   (the stripes of a tape loader, a multicolour demo) is saved as that one colour. A Next's frame is
   composed with its border already. An SCR does not hold a border at all (T-100, closed as a limit).
+  A script's `shot` and `gif` are the display without the border on a classic machine (256x192); a Next's is its whole frame.
 
 - **A classic TS2068 does not draw the Timex hi-res mode.** It stores port 0xFF and draws the standard
   screen (its Timex pictures are the opt-in hi-colour renderer), so Screenshot > SCR saves what the machine
@@ -89,9 +90,10 @@ and gaps that are meant to be fixed belong in `TRACKING.md`, not here.
   quarterly package branch, which is the default: raylib-go v0.60.1 panics at start on any other
   version, and the `latest` branch has moved on to 6.2). It has been run on FreeBSD 14.5 amd64 in an
   emulated machine (window, menus, boot screen; the sound device accepted its settings and
-  one second of tone, not heard) and nowhere else: the arm64 program is only built, and the release
-  workflow does not publish it (`.github/workflows/freebsd.yml` builds and checks it; GitHub Actions has no
-  BSD runners to start it). OpenBSD and NetBSD have no GUI: raylib-go has no cgo-free path for
+  one second of tone, not heard) and nowhere else: the arm64 program is only built and checked. The
+  release publishes both (`zenzx-<version>-freebsd-<arch>.tar.gz`, GUI and headless) and the page
+  lists them with what they need; `.github/workflows/freebsd.yml` builds and checks them on every
+  push besides. GitHub Actions has no BSD runners to start them. OpenBSD and NetBSD have no GUI: raylib-go has no cgo-free path for
   them, and a cgo build needs system dev libraries (the Docker-based `build_bsd.sh` does not work
   (T-07); it is in `scripts/retired` with the image it ran). There is no GUI for 32-bit Windows
   either (the `ffi` package under raylib-go's layer has no 386 files); the headless program
@@ -401,9 +403,9 @@ pointing the test at a real captured image locally.
 ### G-23. The manual PDF, the examples zip and the Windows launchers (`.github/workflows/documents.yml`; `examples/**/*.cmd`, `examples/tools/`)
 
 - **Gate:** the workflow is run after a release is published (called by release.yml) or by hand from the Actions tab (Documents); it needs the runner's Chrome. The launchers can only be run on a real Windows computer, which the runners here are not: `run.cmd`, `chat.cmd`, `next/run.cmd`, and `tools/findpy.cmd`.
-- **Invariant:** the release carries `zenzx-<version>-manual.pdf` (at least 10 pages, the manual's pictures in it, one outline entry per chapter), `zenzx-<version>-examples.zip` (the launchers with CRLF line ends, `launch.py`, the prebuilt tape and `.nex` files) and `zenzx-<version>-documents.sha256`; the unpacked launcher run with no ZenZX says where to get it. On Windows, double-clicking `examples\world\run.cmd` with no Python offers the download (made by ZenZX, `-fetch python`) or the page, a downloaded Python is checked against its SHA-256, and the example starts.
+- **Invariant:** the release carries `zenzx-<version>-manual.pdf` (at least 10 pages, the manual's pictures in it, one outline entry per chapter) and the other four manuals (`-window.pdf`, `-debugging.pdf`, `-scripts.pdf`, `-link.pdf`, each at least its document's floor of pages in `tools/build_manual.py`), `zenzx-<version>-examples.zip` (the launchers with CRLF line ends, `launch.py`, the prebuilt tape and `.nex` files), `zenzx-<version>-debugging-examples.zip` (the seven programs of `examples/debugging` with their binaries, symbols and `launch.json` files) and `zenzx-<version>-documents.sha256`; the unpacked launcher run with no ZenZX says where to get it. On Windows, double-clicking `examples\world\run.cmd` with no Python offers the download (made by ZenZX, `-fetch python`) or the page, a downloaded Python is checked against its SHA-256, and the example starts.
 - **Invocation:** Actions > Documents > Run workflow, with the tag (such as `v0.50.0`); locally `make manual-pdf examples-zip` and `python3 scripts/test_launch.py`. For the Windows part: unpack the examples zip on a Windows computer with no Python, double-click `examples\link\chat.cmd`, choose the download, and say what happened.
-- **Last exercised:** 2026-11-25 env:sandbox -- the tools and their tests (`test_build_manual.py` 9, `test_build_examples.py` 7, `test_launch.py` 9, `test_findpy_sh.py` 15, `test_fetch_cli.py` 15) pass on Linux, the PDF was built and its pages looked at, the zip was built, and `launch.py` was run against a fake ZenZX and a `file://` page. Under Wine 9.0 (the prefix is made in a clean environment, `env -i`, since the sandbox's own makes Wine abort): `world/run.cmd`, `link/chat.cmd` and `next/run.cmd` ran with python.org's embeddable Python 3.12.10 in `examples\python` and started a stand-in `zenzx.exe` with the right arguments; the no-Python prompt, Q, and the failed-download message (which waits for a key) were seen. Also under Wine: `test_findpy_cmd.py` (8) -- `findpy.cmd` with the real ZenZX built for Windows fetching from a server of its own, as Windows 7 (Python 3.8.10) too. NOT run: the workflow on GitHub, the real downloads from python.org and python-build-standalone, Windows 7's root certificates, brew, uv, conda, apt, dnf and yum themselves, anything on Windows itself, the `.command` files and the real python-build-standalone download on a Mac.
+- **Last exercised:** 2026-11-29 env:sandbox -- the tools and their tests (`test_build_manual.py` 14, `test_build_examples.py` 7, `test_launch.py` 9, `test_findpy_sh.py` 15, `test_fetch_cli.py` 15) pass on Linux, the five PDFs were built (35, 15, 10, 9 and 11 pages) and the covers, contents and first pages of two looked at, `test_package.py` 22 with the manuals in the `.deb`, the app and the WiX source, the zip was built, and `launch.py` was run against a fake ZenZX and a `file://` page. Under Wine 9.0 (the prefix is made in a clean environment, `env -i`, since the sandbox's own makes Wine abort): `world/run.cmd`, `link/chat.cmd` and `next/run.cmd` ran with python.org's embeddable Python 3.12.10 in `examples\python` and started a stand-in `zenzx.exe` with the right arguments; the no-Python prompt, Q, and the failed-download message (which waits for a key) were seen. Also under Wine: `test_findpy_cmd.py` (8) -- `findpy.cmd` with the real ZenZX built for Windows fetching from a server of its own, as Windows 7 (Python 3.8.10) too. NOT run: the workflow on GitHub, the real downloads from python.org and python-build-standalone, Windows 7's root certificates, brew, uv, conda, apt, dnf and yum themselves, anything on Windows itself, the `.command` files and the real python-build-standalone download on a Mac.
 ### G-24. The download page in a browser (`PageInABrowser`; scripts/test_build_site.py)
 
 - **Gate:** Playwright for Python and its Chromium (`pip install playwright`, `playwright install chromium`). Skipped, and said to be, where either is missing, which is the case on CI's plain Python: the page's contents, files and figure are checked there (`PageContents`), its script is not.

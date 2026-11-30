@@ -1,9 +1,12 @@
 name: Documents
 
-# The manual as a PDF and the examples as a zip, attached to a release beside its programs:
-# zenzx-<version>-manual.pdf, zenzx-<version>-examples.zip and zenzx-<version>-documents.sha256.
+# The manuals as PDFs and the examples as a zip, attached to a release beside its programs:
+# zenzx-<version>-manual.pdf and the other manuals (-window, -debugging, -scripts, -link),
+# zenzx-<version>-examples.zip, zenzx-<version>-debugging-examples.zip and
+# zenzx-<version>-documents.sha256. The Installers workflow then puts the PDFs into each installer.
 #
-# The manual is docs/MANUAL.md printed by the Chrome that the runner has (tools/build_manual.py);
+# The manuals are docs/MANUAL.md, gui.md, DEBUGGING.md, zenscript.md and link.md with headless.md,
+# printed by the Chrome that the runner has (tools/build_manual.py);
 # the examples are examples/ with its launchers, packed by tools/build_examples.py. Both are made
 # from the release's own source (the tag); the tools that make them are the ones at the commit this
 # workflow runs at.
@@ -16,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "The release to attach the manual and the examples to, such as v0.50.0"
+        description: "The release to attach the manuals and the examples to, such as v0.50.0"
         required: true
   workflow_call:
     inputs:
@@ -64,7 +67,7 @@ jobs:
           python3 scripts/test_fetch_cli.py
           python3 scripts/test_findpy_sh.py
 
-      - name: Build the manual and pack the examples
+      - name: Build the manuals and pack the examples
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
@@ -72,6 +75,7 @@ jobs:
           python3 tools/build_manual.py --version "$VERSION" --repo src --out dist
           python3 tools/build_examples.py --version "$VERSION" --repo src --out dist
           ls -l dist
+          test -f "dist/zenzx-${VERSION}-debugging-examples.zip"
 
       - name: Start the packed launcher where the archive puts it
         # Not the examples themselves, which need a display: that the unpacked launcher runs, finds

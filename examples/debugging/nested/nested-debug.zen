@@ -1,0 +1,17 @@
+# The debugger from a script: stop in the innermost routine, look, let it run, stop again.
+#   zenzx-headless -bin=nested.bin -binaddr=0x8000 -script=nested-debug.zen -frames=200
+0    sym        nested.sym
+0    debug      break level3
+wait-stop
+0    debug      regs
+0    debug      mem RESULT 1
+0    debug      dis level3 4
+0    dump-mem   RESULT 8 result
+0    resume
+wait-stop
+0    dump-mem   RESULT 8 result
+0    debug      break -level3
+0    resume
+wait-mem   RESULT == 21
+0    dump-mem   RESULT 8 result
+0    quit

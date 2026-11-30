@@ -147,8 +147,9 @@ func TestHotNamesOnANext(t *testing.T) {
 	m.SetNextSlot(2, 40)
 	m.SetNextSlot(6, 40)
 	n := m.hotName(hotSpace{Page: 40})
-	if !strings.Contains(n, "Page 40") || !strings.Contains(n, "8K") || !strings.Contains(n, "0x4000, 0xC000") {
-		t.Errorf("page 40 in slots 2 and 6: %q", n)
+	// 40 is 0x28: a page is named in hex, as it is typed
+	if !strings.Contains(n, "Page 28") || !strings.Contains(n, "8K") || !strings.Contains(n, "0x4000, 0xC000") {
+		t.Errorf("page 28 (40) in slots 2 and 6: %q", n)
 	}
 	// a page in no slot says nothing about where
 	if n := m.hotName(hotSpace{Page: 201}); strings.Contains(n, " at ") {

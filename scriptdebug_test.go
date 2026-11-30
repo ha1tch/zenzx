@@ -112,3 +112,21 @@ func TestScriptDebugStepHolds(t *testing.T) {
 		t.Errorf("after one step PC is %04X, want 8003", pc)
 	}
 }
+
+// wait-mem on a value is a level: a condition that already holds ends the wait at once, rather
+// than timing out while waiting for it to come true anew (a program past the mark before the
+// script looked used to cost the 5 s timeout and a counted failure). changes stays an edge.
+func TestScriptWaitMemEndsAtOnceWhenTheConditionAlreadyHolds(t *testing.T) {
+	zx := NewZenZX(AudioBackendOto)
+	zx.Debug().WriteMem(0xC000, []byte{42})
+	s, out := runScriptText(t, zx, "wait-mem $C000 == 42 timeout=10\nwait-mem $C000 changes timeout=5\n", 30)
+	if s.ExpectFailures() != 1 {
+		t.Fatalf("expect failures %d, want 1 (only the changes wait, on a byte nobody writes):\n%s", s.ExpectFailures(), out)
+	}
+	if !strings.Contains(out, "wait-mem matched $C000 == 42") && !strings.Contains(out, "matched") {
+		t.Errorf("the wait on a value that already held did not match:\n%s", out)
+	}
+	if !strings.Contains(out, "waiting for $C000 (0xC000) changes") {
+		t.Errorf("the changes wait did not start (its timing out is the one counted failure):\n%s", out)
+	}
+}

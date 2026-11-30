@@ -1,0 +1,19 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "dezog",
+      "request": "launch",
+      "name": "ZenZX machine 1 (48k)",
+      "rootFolder": "${workspaceFolder}",
+      "remoteType": "cspect",
+      "cspect": { "hostname": "127.0.0.1", "port": 14000 },
+      "sjasmplus": [{ "path": "nested.sld" }],
+      "loadObjs": [{ "path": "nested.bin", "start": "main" }],
+      "execAddress": "main",
+      "topOfStack": "MYSTACK",
+      // Stay stopped at the entry until Continue or Step (the machine is held by -dzrp-break).
+      "startAutomatically": false
+    }
+  ]
+}

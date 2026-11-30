@@ -48,6 +48,15 @@ func (m dzrpMachine) SnapshotBytes() ([]byte, error) { return m.zx.SnapshotBytes
 func (m dzrpMachine) RestoreBytes(d []byte) error    { return m.zx.RestoreBytes(d) }
 func (m dzrpMachine) Engine() *debug.Engine          { return m.zx.Engine() }
 
+// Slots is the live paging for CMD_GET_REGISTERS (dzrp_slots.go); nil leaves the model's
+// default layout to the session.
+func (m dzrpMachine) Slots() []uint16 {
+	if m.zx.memory == nil {
+		return nil
+	}
+	return m.zx.memory.Slots()
+}
+
 // CyclesPerFrame lets the transport's continue loop run each frame at the machine's real rate
 // (69888 on a 48K, 70908 on a 128K/Next), not a fixed default.
 func (m dzrpMachine) CyclesPerFrame() int { return m.zx.cyclesPerFrame }
@@ -56,6 +65,10 @@ func (m dzrpMachine) CyclesPerFrame() int { return m.zx.cyclesPerFrame }
 // program gets its interrupt, its tape and its screen while a remote debugger has it running,
 // and stops where a breakpoint, a watch or a condition says.
 func (m dzrpMachine) RunDebugFrame() (debug.StopReason, bool) { return m.zx.RunDebugFrame() }
+
+// SetDebugDriven marks the machine as run by the session's CONTINUE loop, or not (debugstop.go),
+// so the window's or the headless program's loop does not run it at the same time.
+func (m dzrpMachine) SetDebugDriven(on bool) { m.zx.SetDebugDriven(on) }
 
 // --- dzrp.Loader: DeZog's `load:` of a .sna/.z80/.nex over the wire -------------
 

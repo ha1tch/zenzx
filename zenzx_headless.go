@@ -48,7 +48,7 @@ func RunHeadless(args []string) {
 	tapeMode := fs.String("tapemode", "fast", "Tape mode: fast, accurate, or turbo (identical accurate-mode CPU/tape correctness, with per-instruction AMX/audio bookkeeping and per-frame border rendering skipped while the tape is actively loading)")
 	binFile := fs.String("bin", "", "Load a raw binary blob directly into memory")
 	binAddr := fs.String("binaddr", "0x8000", "Load address for -bin (hex 0x.. or decimal)")
-	binPage := fs.String("binpage", "", "RAM page to put -bin in, instead of the memory as the CPU sees it: a bank 0-7 on a 128K, +2 or +3, an 8K page 0-223 on a Next; -binaddr is then the address in the page, and -binstart defaults to none")
+	binPage := fs.String("binpage", "", "RAM page to put -bin in, instead of the memory as the CPU sees it: a 16K bank 0-7 on a 128K, +2 or +3, an 8K page 0-DF on a Next, in hex like an address (#ddd for decimal); -binaddr is then the address in the page (or write both as -binaddr PAGE:ADDR, 6:0010), and -binstart defaults to none")
 	binStart := fs.String("binstart", "", "PC start address after -bin (hex/decimal; empty = use load address; -1 = leave PC unchanged)")
 	z80n := fs.Bool("z80n", false, "Enable the CPU core's Z80N (ZX Spectrum Next) extended instruction set. CPU-level only -- no other Next hardware (memory paging, sprites, the copper, etc.) is emulated; intended for Z80N instruction verification (e.g. via -bin plus a \"dump-mem\" script action), not as a claim of Next machine emulation.")
 	scrFile := fs.String("scr", "", "Load a raw .scr screen dump onto the display (still image)")
@@ -577,14 +577,9 @@ func RunHeadless(args []string) {
 
 	// --- Raw binary --------------------------------------------------------
 	if *binFile != "" {
-		addr, err := ParseAddr(*binAddr)
+		page, addr, err := ParseLoadTarget(*binAddr, *binPage)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "Invalid -binaddr %q: %v\n", *binAddr, err)
-			os.Exit(1)
-		}
-		page, err := ParsePage(*binPage)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "Invalid -binpage: %v\n", err)
+			fmt.Fprintf(os.Stderr, "Invalid -binaddr %q or -binpage %q: %v\n", *binAddr, *binPage, err)
 			os.Exit(1)
 		}
 		start := int(addr) // default: start at load address
@@ -757,12 +752,12 @@ func RunHeadless(args []string) {
 		// A machine held for DZRP debugging (-dzrp-break) must not be advanced here: it sits at its
 		// entry until its debugger continues or steps it, which the DZRP session drives directly.
 		// Free-running it here would make the debugger read a moving PC.
-		if !dzrpHeld(dzrpListeners, zx) {
+		if !dzrpHeld(dzrpListeners, zx) && !zx.DebugDriven() {
 			zx.RunTurboAwareFrame(blockedOnRealMemory)
 			zx.io.FDCTick(f, 30*50)
 		}
 		for i, other := range machines {
-			if i != primary && !dzrpHeld(dzrpListeners, other) {
+			if i != primary && !dzrpHeld(dzrpListeners, other) && !other.DebugDriven() {
 				other.RunTurboAwareFrame(false)
 				other.io.FDCTick(f, 30*50)
 			}

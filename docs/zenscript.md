@@ -4,7 +4,8 @@ zenscript is a small, line-oriented automation format for driving ZenZX. A
 `.zen` file is a timed list of actions performed on the virtual Spectrum,
 modelled loosely on a subtitle file: each line carries a time offset and an
 action. It lets you boot a model, load media, inject keypresses, capture
-screenshots, and save snapshots in a reproducible, frame-accurate way.
+screenshots and animated GIFs, and save snapshots in a reproducible,
+frame-accurate way.
 
 Scripts work identically in both the windowed (`zenzx`) and headless
 (`zenzx-headless`) front-ends, supplied with the `-script` flag:
@@ -56,7 +57,7 @@ warning is logged (unless logging is suppressed).
 ## How offsets interact with blocking verbs
 
 Two kinds of action block the timeline: `wait-boot` and keyboard injection
-(`type`, `key`). While one is in progress, the clock that offsets are measured
+(`type`, `key`); the waits on memory and the debugger, and `gif`, do the same. While one is in progress, the clock that offsets are measured
 against is held, and when it completes the clock is *rebased* to that moment.
 Every offset after a blocking action is therefore measured from the moment that
 action finished, not from power-on.
@@ -84,7 +85,7 @@ partitions.
 |------|-----------|-------------|
 | `snapshot` | `<path> [format]` | Load a snapshot (`.sna`, `.z80`, `.szx`, `.zxs`) into the machine the run has, which it must be of: one of another kind is refused with the `-model` that starts the right one. Or start playing a recording (`.rzx`, on the model it was made on). Format defaults to auto-detection. |
 | `snapshot-save` | `<path> [format]` | Save the current machine state to a snapshot. Format defaults to the path extension, or `zxs`. `.szx` and `.rzx` cannot be saved. |
-| `bin` | `<path> [loadAddr] [startAddr] [page]` | Load a raw binary blob into memory. `loadAddr` defaults to `0x8000`; `startAddr` defaults to the load address. Addresses are hexadecimal: `0x` or `$` for hex, `#` for decimal, `%` for binary, and a bare number is hex too (the ZX convention) -- so `8000` is `0x8000`, and decimal is `#32768`. A file that would land in the ROM is refused. `page` names a RAM page to load into, as `-binpage` does (a bank `0`-`7` on a 128K, +2, +2A or +3, an 8K page `0`-`223` on a Next): `loadAddr` is then the address in the page, and `startAddr` comes before it, `-1` for none: `0 bin patch.bin 0x0010 -1 6`. |
+| `bin` | `<path> [loadAddr] [startAddr] [page]` | Load a raw binary blob into memory. `loadAddr` defaults to `0x8000`; `startAddr` defaults to the load address. Addresses are hexadecimal: `0x` or `$` for hex, `#` for decimal, `%` for binary, and a bare number is hex too (the ZX convention) -- so `8000` is `0x8000`, and decimal is `#32768`. A file that would land in the ROM is refused. `page` names a RAM page to load into, as `-binpage` does (a bank `0`-`7` on a 128K, +2, +2A or +3, an 8K page `0`-`DF` on a Next; hexadecimal like an address, `#` for decimal): `loadAddr` is then the address in the page, and `startAddr` comes before it, `-1` for none: `0 bin patch.bin 0x0010 -1 6`. The page and the address can be written together as the debugger writes them, `PAGE:ADDR`, which leaves PC alone unless a `startAddr` follows: `0 bin patch.bin 6:0010`. |
 | `sym` | `<path>`, or `-` | Read a symbol file into the machine's table, the same table the in-emulator debugger uses, so names a script loads show in its Watches window and the other way round. The format is found from the file (zenas, pasmo, a CSpect map, sjasmplus, z88dk). `sym <path>` adds a file; `sym -` forgets the table. To reload a rebuilt program whose addresses moved, `sym -` then `sym <path>`. `wait-mem` and `expect-mem` resolve names against this table; without one, they take literal addresses. |
 | `scr` | `<path>` | Load a raw `.scr` screen dump onto the display. |
 | `tape-play` | none | Start tape playback (a tape must be loaded). |
@@ -103,6 +104,11 @@ partitions.
 | Verb | Arguments | Description |
 |------|-----------|-------------|
 | `shot` | `[name] [zoom=N]` | Capture the 256x192 display to a PNG. With a name, that filename is used (a `.png` extension is appended if absent). Without one, an auto-generated name is used. `zoom=N` (1-16, default 1) upscales the capture by an integer factor using nearest-neighbour sampling -- hard pixel edges, no blending -- useful for inspecting sprite/tile detail that's too small to read at native resolution. |
+| `gif` | `<name> [frames=N] [every=N] [zoom=N]` | Record the machine's next frames as an animated GIF, written to the shot directory (a `.gif` extension is appended if absent). `frames=N` (1-1000, default 50) is how many frames the GIF has. `every=N` (1-50, default 2) takes one GIF frame for every N frames of the machine, and the file shows each for those N frames' time, so `every=1` plays at the machine's own 50 a second and the default at 25. `zoom=N` (1-16, default 1) enlarges every frame by an integer factor, nearest-neighbour as `shot` does. The picture is the display without the border on a classic machine (256x192); a Next's is its whole frame. The palette is exact up to 256 colours and reduced past that. `gif` holds the timeline until the file is written and then rebases it, as the waits do, so the actions after it count from the moment the file was done. A file that cannot be written, or a recording that never fills (the machine is held or paused), is a counted failure with a warning, and the script goes on. Memory is capped: `frames` x width x height x 4 bytes must stay under 512 MB. |
+
+A looping animation of a program is a `wait-mem` for the program to be ready, then a `gif` of one
+lap; `examples/debugging/curvebank/debug/curvebank-gif.zen` records the 2-second lap of the
+curvebank example that way.
 
 When a script is driving the run, the front-end's own periodic screenshot
 mechanism (`-shot-interval` and final-frame capture in headless) is disabled,
@@ -212,6 +218,13 @@ is refused because 1000 does not fit the byte it would read. `<symbol|addr>` is
 looked up in the symbol table first; if it is not a known symbol (or none is
 loaded), it is a literal address -- so these verbs work with or without a `.sym`
 file. This is the same condition the in-emulator debugger's `stop` command uses.
+On a 128K or a Next the address can name a RAM page, `PAGE:ADDR` (`wait-mem
+3:0100 u16 == 5050`, `dump-mem 7:1FF0 8 lives`): the page in hexadecimal like an
+address (`$` and `0x` the same, `#` for decimal; a Next's pages are `0` to `DF`), the
+offset in it as any address is written, read whether or not the page is paged in; a
+48K has none. A page is 16K on a 128K and 8K on a Next and the offset is checked
+against the machine's: `wait-mem 3:2000 == 0` is fine on a 128K and refused on a
+Next.
 
 This is the tool for driving anything state-machine-shaped that doesn't
 render distinguishable text or colour: waiting for a map transition, a

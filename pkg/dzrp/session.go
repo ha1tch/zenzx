@@ -129,6 +129,7 @@ func (s *Session) SetLogger(fn Logger) {
 // or a read error occurs. It returns nil on a clean close and the error otherwise. A malformed
 // frame ends the session: DZRP is strictly framed, and a desynchronised stream cannot be trusted.
 func (s *Session) Serve() error {
+	defer s.endRun()
 	for {
 		cmd, err := ReadCommand(s.conn)
 		if err == ErrClosed {

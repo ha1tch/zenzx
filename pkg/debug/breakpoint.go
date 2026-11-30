@@ -31,31 +31,55 @@ func (e *Engine) Breaks() []Breakpoint {
 
 // AddWatch arms a watch on an address, seeding it with the current byte so
 // the first change (not the current value) is what fires.
-func (e *Engine) AddWatch(addr uint16) {
-	cur := e.m.ReadMem(addr, 1)[0]
+func (e *Engine) AddWatch(addr uint16) { e.AddWatchPaged(NoPage, addr) }
+
+// AddWatchPaged arms a watch on an offset in a RAM page (pages.go), or on an address of the
+// CPU's view when page is NoPage.
+func (e *Engine) AddWatchPaged(page int, addr uint16) {
+	cur := e.Reader(page)(addr, 1)[0]
 	for i := range e.watch {
-		if e.watch[i].Addr == addr {
+		if e.watch[i].Addr == addr && e.watch[i].page() == page {
 			e.watch[i].last = cur
 			return
 		}
 	}
-	e.watch = append(e.watch, Watchpoint{Addr: addr, last: cur})
+	e.watch = append(e.watch, Watchpoint{Addr: addr, Paged: page != NoPage, Page: max(page, 0), last: cur})
 }
 
-// DelWatch removes a watch. Removing one not set is a no-op.
-func (e *Engine) DelWatch(addr uint16) {
+// DelWatch removes a watch on the CPU's view. Removing one not set is a no-op.
+func (e *Engine) DelWatch(addr uint16) { e.DelWatchPaged(NoPage, addr) }
+
+// DelWatchPaged removes a watch, on a page or on the CPU's view (NoPage).
+func (e *Engine) DelWatchPaged(page int, addr uint16) {
 	for i := range e.watch {
-		if e.watch[i].Addr == addr {
+		if e.watch[i].Addr == addr && e.watch[i].page() == page {
 			e.watch = append(e.watch[:i], e.watch[i+1:]...)
 			return
 		}
 	}
 }
 
-// Watches returns the armed watch addresses, ascending.
+// WatchList returns every armed watch, the CPU's view's first and then the pages', each in
+// address order.
+func (e *Engine) WatchList() []Watchpoint {
+	out := append([]Watchpoint(nil), e.watch...)
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].page() != out[j].page() {
+			return out[i].page() < out[j].page()
+		}
+		return out[i].Addr < out[j].Addr
+	})
+	return out
+}
+
+// Watches returns the armed watch addresses of the CPU's view, ascending (the pages' are in
+// WatchList).
 func (e *Engine) Watches() []uint16 {
 	out := make([]uint16, 0, len(e.watch))
 	for _, w := range e.watch {
+		if w.Paged {
+			continue
+		}
 		out = append(out, w.Addr)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
@@ -67,7 +91,7 @@ func (e *Engine) Watches() []uint16 {
 // armed. Called at the start of each Run/StepN.
 func (e *Engine) reseedWatches() {
 	for i := range e.watch {
-		e.watch[i].last = e.m.ReadMem(e.watch[i].Addr, 1)[0]
+		e.watch[i].last = e.Reader(e.watch[i].page())(e.watch[i].Addr, 1)[0]
 	}
 }
 
@@ -78,10 +102,10 @@ func (e *Engine) checkWatches(pcBefore uint16) (StopWatch, bool) {
 	var hit StopWatch
 	found := false
 	for i := range e.watch {
-		now := e.m.ReadMem(e.watch[i].Addr, 1)[0]
+		now := e.Reader(e.watch[i].page())(e.watch[i].Addr, 1)[0]
 		if now != e.watch[i].last {
 			if !found {
-				hit = StopWatch{Addr: e.watch[i].Addr, Old: e.watch[i].last, New: now, PC: pcBefore}
+				hit = StopWatch{Addr: e.watch[i].Addr, Paged: e.watch[i].Paged, Page: e.watch[i].Page, Old: e.watch[i].last, New: now, PC: pcBefore}
 				found = true
 			}
 			e.watch[i].last = now

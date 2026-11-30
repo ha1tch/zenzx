@@ -506,6 +506,18 @@ func (d *machineDeck) startRename(i int, l dockLayout, textW func(string) int) {
 
 // frontModel and setFrontModel are the front machine's model as the dock
 // labels it; the Machine menu changes it.
+// machineList is the deck's machines and their models, in the dock's order: what a DZRP
+// service started from the menu serves.
+func (d *machineDeck) machineList() ([]*ZenZX, []string) {
+	var ms []*ZenZX
+	var names []string
+	for _, m := range d.machines {
+		ms = append(ms, m.zx)
+		names = append(names, m.model)
+	}
+	return ms, names
+}
+
 // modelOf names a machine's model; "" for one not in the deck.
 func (d *machineDeck) modelOf(zx *ZenZX) string {
 	for _, m := range d.machines {

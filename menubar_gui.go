@@ -313,6 +313,14 @@ type appMenuBar struct {
 	// toggleWatches, set by the host with it, shows the debugger's Watches window
 	// (watches_gui.go) or sends it away.
 	toggleWatches func()
+	// toggleDZRP, set by the host, starts the DeZog (DZRP) server on the running machines or
+	// stops it; dzrpServing says which it would do. Nil while the window has no service, which
+	// leaves the row disabled.
+	toggleDZRP  func(*ZenZX)
+	dzrpServing func() bool
+	// openManualDoc, set by the host, opens a manual by its title and slug: beside the program,
+	// or downloaded with the person's leave (manualask_gui.go). Nil opens it as manual.go does.
+	openManualDoc func(zx *ZenZX, title, slug string)
 	// savedFixed is the fixed-bar choice the settings file holds, so that the file is
 	// written when the choice changes however it changed, and not otherwise.
 	savedFixed bool
@@ -900,7 +908,7 @@ func (b *appMenuBar) helpSpec() menuSpec {
 	return menuSpec{
 		menuTitle("Help"),
 		menuRow("Help", func(*ZenZX) { b.activeModal = newHelpModal() }),
-		menuRow("ZenZX Manual", func(*ZenZX) { openManual(version, manualDirs(), openURL) }),
+		{label: "Manuals (PDF)", sub: b.manualsSpec()},
 		menuRow("About...", func(*ZenZX) {
 			b.activeModal = newAboutModal(strings.ReplaceAll(aboutTextTemplate, "__VERSION__", versionLine()))
 		}),
@@ -909,9 +917,15 @@ func (b *appMenuBar) helpSpec() menuSpec {
 		menuSep(),
 		menuTitle("Tools"),
 		{label: "Developer", sub: menuSpec{
+			// Two titled groups: the window's own debugger, and DeZog over DZRP.
+			menuTitle("ZenZX Debugger"),
 			{label: "Debugger", disabled: b.openDebugger == nil, run: func(*ZenZX) { b.openDebugger() }},
 			{label: "Watches", disabled: b.toggleWatches == nil, run: func(*ZenZX) { b.toggleWatches() }},
 			menuSep(),
+			menuTitle("Remote Debugging"),
+			// The DeZog (DZRP) server on the running machines: started here when the program was
+			// not started with -dzrp on, and stopped here. The three rows below need it.
+			{label: b.dzrpRowLabel(), disabled: b.toggleDZRP == nil, run: func(zx *ZenZX) { b.toggleDZRP(zx) }},
 			// The DeZog (VS Code) configuration for the running machines, when -dzrp is on: to the
 			// clipboard, or merged into a project's .vscode/launch.json.
 			{label: "Copy DeZog config", disabled: DZRPLaunchConfig() == "", run: func(zx *ZenZX) {
@@ -922,6 +936,31 @@ func (b *appMenuBar) helpSpec() menuSpec {
 			{label: "Open in VS Code...", disabled: DZRPLaunchConfig() == "", run: func(*ZenZX) { b.openInVSCodeDialog() }},
 		}},
 	}
+}
+
+// dzrpRowLabel is the Start/Stop DeZog server row's label for the service's state.
+func (b *appMenuBar) dzrpRowLabel() string {
+	if b.dzrpServing != nil && b.dzrpServing() {
+		return "Stop DeZog server"
+	}
+	return "Start DeZog server"
+}
+
+// manualsSpec is the Manuals (PDF) submenu: a row a manual, each opened from beside the program
+// or from the release's page (manual.go).
+func (b *appMenuBar) manualsSpec() menuSpec {
+	var rows menuSpec
+	for _, m := range manuals {
+		title, slug := m.title, m.slug
+		rows = append(rows, menuRow(title, func(zx *ZenZX) {
+			if b.openManualDoc != nil {
+				b.openManualDoc(zx, title, slug) // the window's: asks, downloads, opens (manualask_gui.go)
+				return
+			}
+			openManual(version, slug, manualDirs(), openURL)
+		}))
+	}
+	return rows
 }
 
 // fileSpec is the File menu.

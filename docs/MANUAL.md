@@ -65,7 +65,7 @@ people who would rather not unpack anything, and the programs themselves:
 | Windows 7: 64-bit | `zenzx-<version>-windows7-amd64.zip` and `.msi` | The `.msi` as above, or unzip the folder and run `zenzx.exe`. It is a separate program, built with a patched Go compiler, because Go has not supported Windows 7 since version 1.21; the other Windows programs need Windows 10. |
 | Any system | `zenzx-<version>-<os>-<arch>.tar.gz` (`.zip` on Windows) | Unpack and run `zenzx`: the program with the ROMs, the manual and the Next demo card beside it. |
 | Any system, no window | the same names ending `-headless` | The headless program of [the headless section](#command-line-reference--headless). |
-| Reading offline | `zenzx-<version>-manual.pdf` | This manual as a PDF, with its contents as bookmarks. |
+| Reading offline | `zenzx-<version>-manual.pdf`, `-window.pdf`, `-debugging.pdf`, `-scripts.pdf`, `-link.pdf` | The manuals as PDFs, with their contents as bookmarks: this manual, the window (`docs/gui.md`), debugging, the scripts, and the link with the headless program. The installers carry them, and **Help and Tools > Manuals (PDF)** opens them -- or, for one that is not beside the program, offers to download it from the release and keeps it for next time. |
 | The examples | `zenzx-<version>-examples.zip` | Unpack it and start an example with its launcher: `run.cmd` or `chat.cmd` on Windows, `run.sh` or `chat.sh` elsewhere. See [the examples](#the-examples-and-their-launchers). |
 
 The installers are not signed. Windows SmartScreen may say it protected the PC: choose *More info*, then
@@ -228,7 +228,7 @@ and [`docs/TS2068_TRACKING.md`](TS2068_TRACKING.md) for stage-by-stage detail.
 | `-audiobackend` | `oto` | Audio backend: `raylib` or `oto` |
 | `-bin` | *(none)* | Load a raw binary blob directly into memory; a file that would land in the ROM is refused |
 | `-binaddr` | `0x8000` | Load address for `-bin` (hex `0x..` or decimal) |
-| `-binpage` | *(none)* | RAM page to put `-bin` in, instead of the memory as the CPU sees it: a bank `0`-`7` on a 128K, +2, +2A or +3, an 8K page `0`-`223` on a Next (bank N is pages 2N and 2N+1); `-binaddr` is then the address in the page, and `-binstart` defaults to none. A 48K and a TS2068 have no pages and refuse it -- see [Load Binary](#snapshots-in-the-gui) |
+| `-binpage` | *(none)* | RAM page to put `-bin` in, instead of the memory as the CPU sees it: a bank `0`-`7` on a 128K, +2, +2A or +3, an 8K page `0`-`DF` on a Next (bank N is pages 2N and 2N+1), written in hex like an address (`$20`, `0x20`, or `#32` for decimal); `-binaddr` is then the address in the page, or both together as `-binaddr 20:0010`, and `-binstart` defaults to none. A 48K and a TS2068 have no pages and refuse it -- see [Load Binary](#snapshots-in-the-gui) |
 | `-binstart` | *(load address)* | PC start address after `-bin`; empty = use load address (none with `-binpage`), `-1` = leave PC unchanged |
 | `-scr` | *(none)* | Load a `.scr` screen dump onto the display (still image): 6912 bytes, or a Timex `.hires.scr` / `.hicol.scr` where the machine has the mode |
 | `-script` | *(none)* | Path to a `.zen` action script to drive the emulator -- see [Scripting with zenscript](#scripting-with-zenscript) |
@@ -507,7 +507,7 @@ taken in it is left where it is, never written over.
   of it, with the button that would do it greyed out.
   The **Memory** list is the memory as the CPU sees it now, or a RAM page, which is what the machine
   has: a 48K and a TS2068 have no paged memory, and the list is not shown; a 128K, +2, +2A or +3 has
-  eight 16K banks, `0` to `7`; a Next has 224 pages of 8K, `0` to `223`, of which the first sixteen are
+  eight 16K banks, `0` to `7`; a Next has 224 pages of 8K, `0` to `DF` (hex, as the debugger writes them), of which the first sixteen are
   the banks (bank N is pages 2N and 2N+1). The address is as the CPU sees it, or in the page chosen:
   `0` to `0x3FFF` in a bank and `0` to `0x1FFF` in a Next page, and what does not fit in it goes on
   into the next page, up to the last, where a run that would pass the end is refused whole. What would
@@ -646,9 +646,10 @@ floppy drive and a Next's SD cards, the same two sections on every model, greyed
 and **Theme** (Dark/Light/Spectrum, plus a font submenu with six bundled
 BDF faces). A small circle with three lines (the burger) at the right of the bar opens the Help and Tools
 menu, in titled sections: **Help** (the in-app reference
-covering every menu, shortcut and flag, **ZenZX Manual**, which opens this manual as a PDF
-(`zenzx-<version>-manual.pdf`) from beside the program, or from the release page when it is
-not there, **About...**, **Acknowledgements...** and **ZenZX website**),
+covering every menu, shortcut and flag, **Manuals (PDF)**, a submenu that opens this manual
+(`zenzx-<version>-manual.pdf`), the window's, the debugging manual, the scripts reference or the
+link's as a PDF, from beside the program, or from the release page when it is not there,
+**About...**, **Acknowledgements...** and **ZenZX website**),
 and **Tools** (**Developer** > **Debugger** and **Watches**, the window of the variables the debugger is asked to show). The button at the left of the bar, four small slanted bars (////), drawn like the teeth of the Spectrum logo, swaps the menus for a toolbar of what is used most: Reset, Play, Pause and Stop, then Tapes, Disks, SD Cards, Snapshots and Screenshots, which open those windows. Each is a small picture; rest the pointer on one for half a second and its name appears. Disks and SD Cards are left out where the machine has none, and in a narrow window the buttons that do not fit are behind a button of three dots that opens them as a menu. The menus slide up out of the bar, the toolbar slides up in and the bars turn, and are dimmer while the toolbar is in; the same button brings the menus back. Which of the two you left is kept for the next run. The logo at the right of the bar is only a picture. The border display is the
 user's to choose except where the picture decides it (a tiled layout, a Layer 2
 mode that fills the frame); see `docs/gui.md`.
@@ -961,7 +962,7 @@ warning that says so. A file that is not there is not made until a setting chang
 `.zen` scripts drive the emulator through a timed sequence of actions --
 loading media, injecting keypresses, waiting on screen text, colour
 attributes, or (as of this release) live memory values resolved by symbol
-name, and capturing screenshots -- identically in both front-ends via
+name, and capturing screenshots and animated GIFs -- identically in both front-ends via
 `-script`. This is the primary way to build reproducible, frame-accurate
 automated checks against guest software.
 
@@ -973,8 +974,10 @@ zenzx          -model=plus3 -script=session.zen
 See [`docs/zenscript.md`](zenscript.md) for the complete verb reference,
 including the newest additions: `sym` (load a `.sym` symbol table),
 `wait-mem`/`expect-mem` (block on or assert a live memory value by symbol
-name or address), and `shot`'s `zoom=N` argument (nearest-neighbour
-upscaling of a capture, for inspecting fine sprite/tile detail).
+name or address), `shot`'s `zoom=N` argument (nearest-neighbour
+upscaling of a capture, for inspecting fine sprite/tile detail), and `gif`
+(record the next frames of the machine as an animated GIF, with the length,
+pace and size the script chooses -- `gif lap frames=100 every=1 zoom=2`).
 
 ## Headless debugging workflow
 

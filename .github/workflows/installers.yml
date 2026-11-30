@@ -9,7 +9,10 @@ name: Installers
 # exists (Actions > Installers > Run workflow, the tag such as v0.50.0). A failure here leaves the
 # release as it was: nothing is attached unless every installer passed. The programs come from the
 # release; the tools that wrap them (tools/package.py, the icon) from the commit the workflow runs
-# at, so that a release made before they existed can still get installers.
+# at, so that a release made before they existed can still get installers. The manuals (the
+# zenzx-<version>-*.pdf files the Documents workflow attached) go into each installer, where the
+# program's Help and Tools > Manuals (PDF) menu looks; a release with none gets installers without
+# them, and the menu opens the release's copies instead.
 #
 # Not signed: SmartScreen on Windows and Gatekeeper on macOS warn about an unsigned installer.
 # What each one does and does not do is in docs/proposals/installers.md.
@@ -52,7 +55,10 @@ jobs:
           VERSION="${TAG#v}"
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dl \
             --pattern "zenzx-${VERSION}-linux-${{ matrix.arch }}.tar.gz"
-          ls -l dl
+          mkdir docs-pdf
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir docs-pdf --pattern "zenzx-${VERSION}-*.pdf" \
+            || echo "the release has no manuals yet: the package goes without them"
+          ls -l dl docs-pdf
 
       - name: Make the package
         run: |
@@ -61,8 +67,9 @@ jobs:
           # the time of the release's commit, so that the same release makes the same package
           export SOURCE_DATE_EPOCH="$(date -d "$(gh api "repos/${GITHUB_REPOSITORY}/commits/${TAG}" --jq .commit.committer.date)" +%s)"
           echo "SOURCE_DATE_EPOCH=$SOURCE_DATE_EPOCH"
+          docs=""; ls docs-pdf/*.pdf >/dev/null 2>&1 && docs="--docs docs-pdf"
           python3 tools/package.py deb --archive "dl/zenzx-${VERSION}-linux-${{ matrix.arch }}.tar.gz" \
-            --version "$VERSION" --arch "${{ matrix.arch }}" --out out
+            --version "$VERSION" --arch "${{ matrix.arch }}" --out out $docs
           dpkg-deb -I out/*.deb
           dpkg-deb -c out/*.deb
 
@@ -77,6 +84,10 @@ jobs:
           case "$out" in "ZenZX ${VERSION} (build "[0-9]*")") ;; *) echo "-version printed something other than: ZenZX ${VERSION} (build N)"; exit 1 ;; esac
           test -x /usr/bin/zenzx
           test -f /usr/share/icons/hicolor/256x256/apps/zenzx.png
+          if ls docs-pdf/*.pdf >/dev/null 2>&1; then
+            for f in docs-pdf/*.pdf; do test -f "/usr/share/doc/zenzx/$(basename "$f")"; done
+            ls -l /usr/share/doc/zenzx/
+          fi
           desktop-file-validate /usr/share/applications/zenzx.desktop
           dpkg -s zenzx | grep -E '^(Status|Version|Architecture):'
           sudo apt-get remove -y -qq zenzx
@@ -123,7 +134,10 @@ jobs:
           foreach ($a in 'amd64', 'arm64') {
             gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --dir dl --pattern "zenzx-$v-windows-$a.zip"
           }
-          Get-ChildItem dl | Format-Table Name, Length
+          New-Item -ItemType Directory docs-pdf | Out-Null
+          gh release download $env:TAG --repo $env:GITHUB_REPOSITORY --dir docs-pdf --pattern "zenzx-$v-*.pdf"
+          if ($LASTEXITCODE -ne 0) { Write-Host 'the release has no manuals yet: the packages go without them' }
+          Get-ChildItem dl, docs-pdf | Format-Table Name, Length
 
       - name: Make the packages
         run: |
@@ -131,7 +145,8 @@ jobs:
           New-Item -ItemType Directory out | Out-Null
           foreach ($pair in @(@('amd64', 'x64'), @('arm64', 'arm64'))) {
             $a, $w = $pair
-            python tools/package.py msi-source --archive "dl/zenzx-$v-windows-$a.zip" --version $v --arch $w --out "msi-$a"
+            $docs = @(); if (Get-ChildItem docs-pdf -Filter *.pdf) { $docs = @('--docs', 'docs-pdf') }
+            python tools/package.py msi-source --archive "dl/zenzx-$v-windows-$a.zip" --version $v --arch $w --out "msi-$a" @docs
             if ($LASTEXITCODE -ne 0) { throw "msi-source $a failed" }
             & .\wix\candle.exe -nologo -arch $w -out "msi-$a\zenzx.wixobj" "msi-$a\zenzx.wxs"
             if ($LASTEXITCODE -ne 0) { throw "candle $a failed" }
@@ -181,6 +196,8 @@ jobs:
           if (-not (Test-Path $exe)) { throw "$exe is not there" }
           $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'ZenZX.lnk'
           if (-not (Test-Path $lnk)) { throw "no Start menu shortcut at $lnk" }
+          $manuals = @(Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs\ZenZX') -Filter "zenzx-$v-*.pdf")
+          "manuals installed: $($manuals.Count)"; $manuals | Format-Table Name, Length
           $p = Start-Process -FilePath $exe -ArgumentList '-version' -Wait -PassThru `
                  -RedirectStandardOutput out.txt -RedirectStandardError err.txt
           "exit code $($p.ExitCode)"; Get-Content out.txt; Get-Content err.txt
@@ -226,6 +243,10 @@ jobs:
             tar -xzf "dl/zenzx-${VERSION}-darwin-${a}.tar.gz" -C "x/$a"
           done
           find x -name zenzx -type f
+          mkdir docs-pdf
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir docs-pdf --pattern "zenzx-${VERSION}-*.pdf" \
+            || echo "the release has no manuals yet: the image goes without them"
+          ls -l docs-pdf
 
       - name: One program for both processors
         run: |
@@ -237,7 +258,8 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${TAG#v}"
-          python3 tools/package.py app --program zenzx-universal --version "$VERSION" --out out
+          docs=""; ls docs-pdf/*.pdf >/dev/null 2>&1 && docs="--docs docs-pdf"
+          python3 tools/package.py app --program zenzx-universal --version "$VERSION" --out out $docs
           # An ad hoc signature (no certificate): what Apple silicon needs to start a program at all.
           codesign --force --deep --sign - out/ZenZX.app
           codesign --verify --deep --strict --verbose=2 out/ZenZX.app
@@ -254,6 +276,10 @@ jobs:
           lipo -info "$RUNNER_TEMP/zv/ZenZX.app/Contents/MacOS/zenzx"
           codesign --verify --deep --strict "$RUNNER_TEMP/zv/ZenZX.app"
           plutil -lint "$RUNNER_TEMP/zv/ZenZX.app/Contents/Info.plist"
+          if ls docs-pdf/*.pdf >/dev/null 2>&1; then
+            for f in docs-pdf/*.pdf; do test -f "$RUNNER_TEMP/zv/ZenZX.app/Contents/Resources/$(basename "$f")"; done
+            ls -l "$RUNNER_TEMP/zv/ZenZX.app/Contents/Resources/"
+          fi
           out="$("$RUNNER_TEMP/zv/ZenZX.app/Contents/MacOS/zenzx" -version)"
           echo "$out"
           case "$out" in "ZenZX ${VERSION} (build "[0-9]*")") ;; *) echo "-version printed something other than: ZenZX ${VERSION} (build N)"; exit 1 ;; esac

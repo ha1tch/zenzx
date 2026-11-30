@@ -11,11 +11,12 @@ release assets.
 
 | System | File | What it installs | Removal | Signed |
 |---|---|---|---|---|
-| Linux (amd64, arm64) | `zenzx_<version>_<arch>.deb` | the program in `/usr/bin`, a menu entry, the icon at 64, 128, 256 and 512 pixels, the licence notice; depends on glibc (the version the program names), ALSA and X11, recommends libgl1 | `apt remove zenzx` | no (apt does not need it for a file installed by hand) |
-| Windows (amd64, arm64) | `zenzx-<version>-windows-<arch>.msi` | for the person who runs it, no administrator: `%LocalAppData%\Programs\ZenZX\zenzx.exe`, a Start menu shortcut, an entry in Apps and features with the icon | Apps and features, or `msiexec /x` | no: SmartScreen warns |
-| macOS (Intel and Apple silicon) | `zenzx-<version>-macos-universal.dmg` | a disk image with `ZenZX.app` and a link to /Applications to drag it to; one program for both processors | delete the app | ad hoc only: Gatekeeper blocks the first start (right-click, Open) |
+| Linux (amd64, arm64) | `zenzx_<version>_<arch>.deb` | the program in `/usr/bin`, a menu entry, the icon at 64, 128, 256 and 512 pixels, the licence notice and the manuals (PDF) in `/usr/share/doc/zenzx`; depends on glibc (the version the program names), ALSA and X11, recommends libgl1 | `apt remove zenzx` | no (apt does not need it for a file installed by hand) |
+| Windows (amd64, arm64) | `zenzx-<version>-windows-<arch>.msi` | for the person who runs it, no administrator: `%LocalAppData%\Programs\ZenZX\zenzx.exe` with the manuals (PDF) beside it, a Start menu shortcut, an entry in Apps and features with the icon | Apps and features, or `msiexec /x` | no: SmartScreen warns |
+| macOS (Intel and Apple silicon) | `zenzx-<version>-macos-universal.dmg` | a disk image with `ZenZX.app` (the manuals (PDF) in its `Contents/Resources`) and a link to /Applications to drag it to; one program for both processors | delete the app | ad hoc only: Gatekeeper blocks the first start (right-click, Open) |
 
 None of them registers file types: ZenZX ignores a file named on its command line (T-94).
+All of them carry the manuals the Documents workflow attached to the release (`zenzx-<version>-*.pdf`), where **Help and Tools > Manuals (PDF)** looks for them; the installers run once that workflow has ended, and a release whose manuals failed to build gets installers without them, the menu opening the release's copies instead.
 None of them makes the ordinary Windows program run on Windows 7: that is a separate program and `.msi`, built with a patched Go (`.github/workflows/windows7.yml`, T-95).
 
 ## How they are made and checked

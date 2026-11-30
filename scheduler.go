@@ -102,6 +102,15 @@ type Scheduler struct {
 	waitStopTimeout int
 	waitStopLine    int
 
+	// gif blocking state (scheduler_gif.go): until the recording it armed is written.
+	gifActive  bool
+	gifDone    <-chan error
+	gifElapsed int
+	gifTimeout int
+	gifLine    int
+	gifPath    string
+	gifDesc    string
+
 	// wait-tape-done blocking state, active while waitTapeDoneActive is
 	// true. Blocks until the currently-loaded tape genuinely finishes --
 	// Playing goes false (natural end, or a StopPoints/StopPointsIf48K
@@ -161,7 +170,7 @@ func (s *Scheduler) WaitingForStop() bool { return s.waitStopActive }
 // progress being written to Turbo mode's own flat, unsynced scratch
 // memory instead of the real SpectrumMemory/screen it actually reads.
 func (s *Scheduler) BlockingOnRealMemory() bool {
-	return s.waiting != nil || s.waitScreenActive || s.waitAttrActive || s.waitMemActive || s.waitStopActive
+	return s.waiting != nil || s.waitScreenActive || s.waitAttrActive || s.waitMemActive || s.waitStopActive || s.gifActive
 }
 
 // heldKeys is the set of keys held down by press actions.
@@ -318,6 +327,23 @@ func (s *Scheduler) Tick(zx *ZenZX) {
 		return
 	}
 
+	// Handle a blocking gif at the head of the queue: record the machine's next frames and hold
+	// the timeline until the file is written, then rebase, like the waits (scheduler_gif.go).
+	if !s.gifActive && s.next < len(s.script.Actions) && s.script.Actions[s.next].Verb == "gif" {
+		a := s.script.Actions[s.next]
+		if err := s.beginGIF(zx, a); err != nil {
+			s.warnf("line %d: gif: %v", a.Line, err)
+			s.next++
+		}
+	}
+	if s.gifActive {
+		if s.pollGIF(zx) {
+			s.next++
+		}
+		s.frame++
+		return
+	}
+
 	// Handle a blocking wait-mem at the head of the queue: pause until the
 	// memory location (symbol name or literal address) satisfies the
 	// comparison, or the timeout elapses. Same block-and-rebase semantics as
@@ -330,8 +356,15 @@ func (s *Scheduler) Tick(zx *ZenZX) {
 		}
 	}
 	if s.waitMemActive {
-		read := zx.Debug().ReadMem
-		if s.waitMemCond.Fired(s.waitMemView, read) {
+		read := zx.Engine().ViewReader(s.waitMemView)
+		// A value condition is a level: the wait ends as soon as it holds, now included (a
+		// program that is already past the mark must not wait 5 s for it to come true anew).
+		// changes is an edge, and needs the baseline Seed took: the reading has to differ.
+		done := s.waitMemCond.Holds(s.waitMemView, read)
+		if s.waitMemCond.Cond.Op == debug.StopChanges {
+			done = s.waitMemCond.Fired(s.waitMemView, read)
+		}
+		if done {
 			s.logf("script: wait-mem matched %s (value %s) at frame %d; rebasing timeline",
 				s.waitMemDesc, s.waitMemView.Format(read), s.frame)
 			s.waitMemActive = false
@@ -615,20 +648,26 @@ func (s *Scheduler) doSnapshotSave(zx *ZenZX, a Action) error {
 // page (a bank, or a Next's 8K page) to load into instead of the memory as the CPU sees it.
 func (s *Scheduler) doBin(zx *ZenZX, a Action) error {
 	if len(a.Args) < 1 {
-		return fmt.Errorf("usage: bin <path> [loadAddr] [startAddr] [page]")
+		return fmt.Errorf("usage: bin <path> [loadAddr|PAGE:ADDR] [startAddr] [page]")
 	}
 	path := a.Args[0]
 
-	addr := uint16(0x8000)
+	addrArg, pageArg := "8000", ""
 	if len(a.Args) >= 2 {
-		v, err := ParseAddr(a.Args[1])
-		if err != nil {
-			return fmt.Errorf("invalid load address %q: %v", a.Args[1], err)
-		}
-		addr = v
+		addrArg = a.Args[1]
+	}
+	if len(a.Args) >= 4 {
+		pageArg = a.Args[3]
+	}
+	page, addr, err := ParseLoadTarget(addrArg, pageArg) // 6:0010, or 0010 with a page word
+	if err != nil {
+		return fmt.Errorf("invalid load address or page %q: %v", strings.Join(a.Args[1:], " "), err)
 	}
 
 	start := int(addr)
+	if page >= 0 {
+		start = -1 // a page is not necessarily paged in at the address: no start unless one is given
+	}
 	if len(a.Args) >= 3 {
 		v, err := ParseAddrSigned(a.Args[2])
 		if err != nil {
@@ -639,19 +678,13 @@ func (s *Scheduler) doBin(zx *ZenZX, a Action) error {
 
 	// A page names the RAM page to put it in, as -binpage does, and loadAddr is then the address in
 	// the page: it is the fourth word, so a start is given before it (-1 for none).
-	if len(a.Args) >= 4 {
-		page, err := ParsePage(a.Args[3])
+	if page >= 0 {
+		msg, err := zx.LoadBINAt(path, page, addr, start)
 		if err != nil {
-			return fmt.Errorf("invalid page: %v", err)
+			return err
 		}
-		if page >= 0 {
-			msg, err := zx.LoadBINAt(path, page, addr, start)
-			if err != nil {
-				return err
-			}
-			s.logf("script: frame %d -> bin %s: %s", s.frame, path, msg)
-			return nil
-		}
+		s.logf("script: frame %d -> bin %s: %s", s.frame, path, msg)
+		return nil
 	}
 
 	if err := zx.LoadBIN(path, addr, start); err != nil {
@@ -921,11 +954,11 @@ func (s *Scheduler) memCondition(zx *ZenZX, args []string) (debug.View, debug.Co
 	if at < 0 {
 		return debug.View{}, debug.Condition{}, "", fmt.Errorf("want an operator (== != < > <= >= or changes)")
 	}
-	addr, err := debug.ResolveOperand(zx.Symbols(), args[0])
+	page, addr, err := zx.Engine().PagedOperand(args[0]) // PAGE:ADDR reaches a RAM page
 	if err != nil {
 		return debug.View{}, debug.Condition{}, "", err
 	}
-	v := debug.View{Addr: addr, Name: args[0], Len: debug.DefaultViewLen}
+	v := debug.View{Addr: addr, Name: args[0], Len: debug.DefaultViewLen, Paged: page != debug.NoPage, Page: max(page, 0)}
 	if leftover, perr := debug.ParseViewType(args[1:at], &v); perr != nil {
 		return debug.View{}, debug.Condition{}, "", perr
 	} else if len(leftover) > 0 {
@@ -1003,8 +1036,8 @@ func (s *Scheduler) beginWaitMem(zx *ZenZX, a Action) error {
 	if err != nil {
 		return fmt.Errorf("usage: wait-mem <symbol|addr> [type] <op> <value> [timeout=<frames>]: %v", err)
 	}
-	read := zx.Debug().ReadMem
-	cond.Seed(view, read) // baseline, so a condition already true at the start waits to come true anew
+	read := zx.Engine().ViewReader(view)
+	cond.Seed(view, read) // the baseline changes is measured from
 
 	s.waitMemActive = true
 	s.waitMemView = view
@@ -1026,7 +1059,7 @@ func (s *Scheduler) doExpectMem(zx *ZenZX, a Action) error {
 	if err != nil {
 		return fmt.Errorf("usage: expect-mem <symbol|addr> [type] <op> <value>: %v", err)
 	}
-	read := zx.Debug().ReadMem
+	read := zx.Engine().ViewReader(view)
 	if cond.Cond.Op == debug.StopChanges {
 		return fmt.Errorf("expect-mem: changes is for wait-mem, not an instant assertion")
 	}
@@ -1055,7 +1088,7 @@ func (s *Scheduler) doDumpMem(zx *ZenZX, a Action) error {
 	if len(a.Args) != 3 {
 		return fmt.Errorf("usage: dump-mem <symbol|addr> <size> <label>")
 	}
-	addr, err := debug.ResolveOperand(zx.Symbols(), a.Args[0])
+	page, addr, err := zx.Engine().PagedOperand(a.Args[0]) // PAGE:ADDR reaches a RAM page
 	if err != nil {
 		return err
 	}
@@ -1065,14 +1098,12 @@ func (s *Scheduler) doDumpMem(zx *ZenZX, a Action) error {
 	}
 	label := a.Args[2]
 
+	b := zx.Engine().ReadPaged(page, addr, 2)
 	switch size {
 	case 8:
-		v := zx.memory.Read(addr)
-		sayf("%s=%d\n", label, v)
+		sayf("%s=%d\n", label, b[0])
 	case 16:
-		lo := uint16(zx.memory.Read(addr))
-		hi := uint16(zx.memory.Read(addr + 1))
-		sayf("%s=%d\n", label, hi*256+lo)
+		sayf("%s=%d\n", label, uint16(b[1])*256+uint16(b[0]))
 	}
 	return nil
 }

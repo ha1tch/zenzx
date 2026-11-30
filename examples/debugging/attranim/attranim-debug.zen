@@ -1,0 +1,16 @@
+# Stop at the end of a stripe cycle, look at the redraw loop, change its speed, go on.
+#   zenzx-headless -bin=attranim.bin -binaddr=0x8000 -script=attranim-debug.zen -frames=400 -shot-dir=.
+0    sym        attranim.sym
+0    debug      view phase
+0    debug      view frame u16
+0    debug      stop phase == 7
+wait-stop
+0    debug      view
+0    debug      dis draw 10
+0    shot       attranim-phase7 zoom=2
+0    debug      set (speed) 1
+0    debug      stop -phase
+0    resume
+wait-mem   frame u16 >= 60
+0    dump-mem   phase 8 phase
+0    quit

@@ -1,0 +1,12 @@
+0    sym        sums.sym
+wait-mem   passes u16 >= 1   timeout=5s
+0    expect-mem total u16 == 5050
+0    expect-mem product u16 == 5535
+0    expect-mem checksum == 97
+0    dump-mem   total 16 total
+0    dump-mem   product 16 product
+0    dump-mem   checksum 8 checksum
+0    dump-mem   fib 8 fib0
+wait-mem   passes u16 >= 10
+0    dump-mem   passes 16 passes
+0    quit

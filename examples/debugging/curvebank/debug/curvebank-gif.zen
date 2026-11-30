@@ -1,0 +1,7 @@
+# Record the animation: one 100-frame lap of the loop (40 frames at 20 a second is exactly 100
+# of the machine's 50 Hz frames), every machine frame, twice life size, as an animated GIF.
+#   zenzx-headless -model=128k -bin=curvebank.bin -binaddr=0x8000 -script=debug/curvebank-gif.zen -frames=700 -shot-dir=debug
+0    sym        debug/curvebank.sym
+wait-mem   built == 40   timeout=20s
+0    gif        curvebank frames=100 every=1 zoom=2
+1    quit

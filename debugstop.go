@@ -43,6 +43,13 @@ func (zx *ZenZX) ResumeDebug() {
 	}
 }
 
+// SetDebugDriven says a remote debugger's CONTINUE loop is running the machine's frames (true)
+// or has stopped (false). While it is, the front end's frame loop leaves the machine alone.
+func (zx *ZenZX) SetDebugDriven(on bool) { zx.debugDriven.Store(on) }
+
+// DebugDriven reports whether a remote debugger's CONTINUE loop is running the machine's frames.
+func (zx *ZenZX) DebugDriven() bool { return zx.debugDriven.Load() }
+
 // RunDebugFrame runs one frame under the gate for a driver that wants the stop back -- a remote
 // debugger's CONTINUE -- rather than the hold: it resumes a held machine, runs the frame, and
 // returns the stop if the gate fired, or false after a whole frame. The machine is held again

@@ -1,0 +1,8 @@
+0    sym        attrplot.sym
+wait-mem   bounces >= 3   timeout=10s
+0    dump-mem   x 8 x
+0    dump-mem   y 8 y
+0    dump-mem   bounces 8 bounces
+0    dump-mem   frame 16 frame
+0    shot       attrplot zoom=2
+0    quit

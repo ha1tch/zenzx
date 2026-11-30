@@ -48,6 +48,7 @@ func nextStatePolicy() *machinestate.Policy {
 			"zenzx.ZenZX.running":          true,
 			"zenzx.ZenZX.paused":           true,
 			"zenzx.ZenZX.debugHeld":        true, // a debug stop is the session's, like paused
+			"zenzx.ZenZX.debugDriven":      true, // who runs the frames is the session's too
 			"zenzx.ZenZX.escape":           true,
 			"zenzx.ZenZX.uiOwnsEscape":     true,
 			"zenzx.ZenZX.scriptKeys":       true,

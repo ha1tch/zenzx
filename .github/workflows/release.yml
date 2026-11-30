@@ -25,6 +25,7 @@ jobs:
           - { goos: windows, goarch: amd64 }
           - { goos: windows, goarch: arm64 }
           - { goos: freebsd, goarch: amd64 }
+          - { goos: freebsd, goarch: arm64 }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -112,6 +113,10 @@ jobs:
     # self-contained binaries built cross-platform from one runner --
     # not a type-check. Linux is covered separately (see below): oto's
     # Linux backend needs cgo + ALSA with no purego alternative here.
+    # FreeBSD is cgo-free too (raylib-go opens the system's libraylib and
+    # libffi at run time; sound through OSS), built the way freebsd.yml
+    # checks it, with purego's fakecgo flag; nothing starts it here, since
+    # GitHub has no FreeBSD runner (docs/KNOWN_ISSUES.md has what it needs).
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -121,6 +126,8 @@ jobs:
           - { goos: darwin,  goarch: arm64 }
           - { goos: windows, goarch: amd64 }
           - { goos: windows, goarch: arm64 }
+          - { goos: freebsd, goarch: amd64 }
+          - { goos: freebsd, goarch: arm64 }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -159,10 +166,13 @@ jobs:
           # that started it, so -help and the like still print there).
           gui=""
           if [ "$GOOS" = "windows" ]; then ext=".exe"; gui=" -H=windowsgui"; fi
+          # FreeBSD without cgo: what purego's FreeBSD layer needs (freebsd.yml, make cross).
+          gcflags=""
+          if [ "$GOOS" = "freebsd" ]; then gcflags="github.com/ebitengine/purego/internal/fakecgo=-std"; fi
           out="dist/zenzx-${GOOS}-${GOARCH}"
           mkdir -p "$out"
           go build -trimpath -ldflags "-s -w${gui} -X github.com/ha1tch/zenzx.version=${VERSION}" \
-              -o "${out}/zenzx${ext}" ./cmd/zenzx
+              -gcflags="$gcflags" -o "${out}/zenzx${ext}" ./cmd/zenzx
           cp -r rom "$out"/
           cp README.md CHANGELOG.md LICENSE NOTICE "$out"/ 2>/dev/null || true
           mkdir -p "$out"/docs
@@ -387,9 +397,12 @@ jobs:
 
   installers:
     # The .deb, .msi and .dmg of this release, made from the programs published above and attached
-    # to the release (installers.yml). It runs after the release is published, and a failure in
-    # it leaves the release as it is; the page is made without the installers.
-    needs: release
+    # to the release (installers.yml), with the manuals the documents job attached inside them. It
+    # runs after the release is published and the documents job has ended either way (installers
+    # without manuals rather than none), and a failure in it leaves the release as it is; the page
+    # is made without the installers.
+    needs: [release, documents]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     permissions:
       contents: write
     uses: ./.github/workflows/installers.yml
@@ -398,9 +411,11 @@ jobs:
 
   windows7:
     # The Windows 7 program and its .msi, built with a patched Go toolchain (windows7.yml, T-95) and
-    # attached to the release. It runs after the release is published, and a failure in it leaves
-    # the release as it is; the page is made without the Windows 7 files.
-    needs: release
+    # attached to the release, the manuals in the .msi. It runs after the release is published and
+    # the documents job has ended either way, and a failure in it leaves the release as it is; the
+    # page is made without the Windows 7 files.
+    needs: [release, documents]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     permissions:
       contents: write
     uses: ./.github/workflows/windows7.yml
@@ -408,7 +423,7 @@ jobs:
       tag: ${{ github.ref_name }}
 
   documents:
-    # The manual as a PDF and the examples as a zip, attached to the release beside the programs
+    # The manuals as PDFs and the examples as a zip, attached to the release beside the programs
     # (documents.yml). It runs after the release is published, and a failure in it leaves the
     # release as it is; the page is made without them.
     needs: release
@@ -460,7 +475,7 @@ jobs:
           mkdir extras
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir extras \
               --pattern '*.deb' --pattern '*.msi' --pattern '*.dmg' --pattern '*windows7*' \
-              --pattern '*-manual.pdf' --pattern '*-examples.zip' \
+              --pattern '*.pdf' --pattern '*-examples.zip' \
               || echo "gh release download stopped with status $?: the page goes without them"
           ls -l extras
 

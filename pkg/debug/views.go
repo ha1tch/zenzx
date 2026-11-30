@@ -49,9 +49,13 @@ const (
 type View struct {
 	Name string
 	Addr uint16
-	Kind ViewKind
-	Base ViewBase
-	Len  int // of a fixed array of characters, 1 to MaxViewText
+	// Paged says Addr is an offset in Page, a RAM page the machine has (pages.go), rather than
+	// in the memory as the CPU sees it.
+	Paged bool
+	Page  int
+	Kind  ViewKind
+	Base  ViewBase
+	Len   int // of a fixed array of characters, 1 to MaxViewText
 
 	// Symbol is the name the view was made from, or empty for a bare address. When the symbol
 	// table changes, a view with a Symbol follows it to the new address (core.go); one made
@@ -87,6 +91,18 @@ func (v View) Size() int {
 		return 4
 	}
 	return 0
+}
+
+// Extent is how many bytes from Addr the view needs to be whole: a number's size, a fixed array's
+// characters, and one byte for text that ends where its own terminator or length says.
+func (v View) Extent() int {
+	switch v.Kind {
+	case ViewByte, ViewWord, ViewLong:
+		return v.Size()
+	case ViewStringZ, ViewStringP:
+		return 1
+	}
+	return v.chars()
 }
 
 // KindWord and BaseWord are a view's type as the view command spells it.
@@ -172,14 +188,28 @@ func ParseViewType(words []string, v *View) (rest []string, err error) {
 	return nil, nil
 }
 
+// ViewReader is the read function a view reads through: the CPU's view, or its page.
+func (e *Engine) ViewReader(v View) func(addr uint16, n int) []byte { return e.Reader(v.page()) }
+
 // FormatView reads the view's bytes from the machine and writes them as its type says.
 func (e *Engine) FormatView(v View) string {
 	e.SyncSymbols() // a surface that formats a view sees its symbol's current address
 	if _, cur := e.FindView(v.Name); cur != nil {
 		v = *cur // SyncSymbols may have moved the stored view; format where it is now
 	}
-	return v.Format(e.m.ReadMem)
+	return v.Format(e.Reader(v.page()))
 }
+
+// page is the page a view reads, or NoPage.
+func (v View) page() int {
+	if v.Paged {
+		return v.Page
+	}
+	return NoPage
+}
+
+// Where writes the view's address with its page, when it has one.
+func (v View) Where() string { return FormatPagedAddr(v.page(), v.Addr) }
 
 // Format writes the view's value, reading the memory through read (n bytes from an address,
 // the address space wrapping).

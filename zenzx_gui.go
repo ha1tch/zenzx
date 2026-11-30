@@ -118,7 +118,7 @@ func RunGUI(args []string) {
 	audioBackend := fs.String("audiobackend", "oto", "Audio backend: raylib or oto")
 	binFile := fs.String("bin", "", "Load a raw binary blob directly into memory")
 	binAddr := fs.String("binaddr", "0x8000", "Load address for -bin (hex 0x.. or decimal)")
-	binPage := fs.String("binpage", "", "RAM page to put -bin in, instead of the memory as the CPU sees it: a bank 0-7 on a 128K, +2 or +3, an 8K page 0-223 on a Next; -binaddr is then the address in the page, and -binstart defaults to none")
+	binPage := fs.String("binpage", "", "RAM page to put -bin in, instead of the memory as the CPU sees it: a 16K bank 0-7 on a 128K, +2 or +3, an 8K page 0-DF on a Next, in hex like an address (#ddd for decimal); -binaddr is then the address in the page (or write both as -binaddr PAGE:ADDR, 6:0010), and -binstart defaults to none")
 	binStart := fs.String("binstart", "", "PC start address after -bin (hex/decimal; empty = use load address; -1 = leave PC unchanged)")
 	scrFile := fs.String("scr", "", "Load a raw .scr screen dump onto the display (still image)")
 	scriptFile := fs.String("script", "", "Path to a .zen action script to drive the emulator")
@@ -413,6 +413,8 @@ func RunGUI(args []string) {
 	drawer := newMountDrawer(zx)
 	defer drawer.Unload()
 	dropC := &dropChoice{}
+	// The manuals: beside the program, or downloaded with the person's leave (manualask_gui.go).
+	manualsF := newManualFetcher(func(s string) { openURL(s) })
 	// What a machine tells the person goes to the window, not to the console, which most who use
 	// the window never read: how a .nex or an .rzx ended, what the menus did (input.go notice), and
 	// the question of a busy Next. Every machine has these, the ones the deck starts later as well:
@@ -524,6 +526,9 @@ func RunGUI(args []string) {
 		}
 		openHUD()
 	}
+	if bar != nil {
+		bar.openManualDoc = manualsF.Request
+	}
 	if bar != nil && hud != nil {
 		bar.openDebugger = toggleHUD
 		bar.toggleWatches = hud.ToggleWatches
@@ -624,40 +629,52 @@ func RunGUI(args []string) {
 		fmt.Print(launchJSON(*dzrpHost, dzrpPortList, models))
 		os.Exit(0)
 	}
-	// heldByDebugger says whether the frame loop must leave a machine where it is for a remote
-	// debugger (-dzrp-break); without -dzrp on, nothing is ever held.
-	heldByDebugger := func(*ZenZX) bool { return false }
+	// The DZRP service (dzrp_service_gui.go): on from the start with -dzrp on, or started and
+	// stopped from Help and Tools > Developer at any time. heldByDebugger says whether the frame
+	// loop must leave a machine where it is: held for a remote debugger (-dzrp-break), or run by
+	// its session's CONTINUE loop (a CONTINUE in flight).
+	dzrpSvc := &dzrpService{host: *dzrpHost, port: *dzrpPort, plain: *dzrpPlain}
+	setDZRPLogging(*dzrpLog)
+	heldByDebugger := func(zx *ZenZX) bool { return dzrpSvc.Held(zx) || zx.DebugDriven() }
+	if deck != nil {
+		deck.held = heldByDebugger
+		// The teardown hook also closes the machine's DZRP listener, keeping the HUD-forget the
+		// base hook already set.
+		deck.onMachineGone = func(gone *ZenZX) {
+			dzrpSvc.CloseFor(gone)
+			hud.ForgetMachine(gone)
+		}
+	}
+	// The listeners are closed before the machines are torn down, so no DZRP session is left
+	// acting on a machine that is going away (the kill-while-debugging guard).
+	defer dzrpSvc.Stop()
 	if dzrpOn {
-		setDZRPLogging(*dzrpLog)
-		dzrpListeners, dzrpErr := startDZRPListeners(machines, *dzrpHost, dzrpPortList, *dzrpPlain)
-		if dzrpErr != nil {
-			fmt.Fprintf(os.Stderr, "Error: %v\n", dzrpErr)
+		if err := dzrpSvc.Start(machines, models, *dzrpBreak); err != nil {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 			os.Exit(1)
 		}
-		setDZRPHold(dzrpListeners, *dzrpBreak)
-		heldByDebugger = func(zx *ZenZX) bool { return dzrpHeld(dzrpListeners, zx) }
+		for i, addr := range dzrpSvc.Addrs() {
+			fmt.Printf("Machine %d (%s): DZRP on %s\n", i+1, models[i], addr)
+		}
+	}
+	// The menu's Start/Stop DeZog server row: the machines as the window has them now, not
+	// held (they are running), on the ports -dzrp-port gives.
+	bar.dzrpServing = dzrpSvc.On
+	bar.toggleDZRP = func(zx *ZenZX) {
+		if dzrpSvc.On() {
+			dzrpSvc.Stop()
+			zx.notice("DeZog server stopped")
+			return
+		}
+		ms, names := machines, models
 		if deck != nil {
-			deck.held = heldByDebugger
+			ms, names = deck.machineList()
 		}
-		// The listeners are closed before the machines are torn down, so no DZRP session is left
-		// acting on a machine that is going away (the kill-while-debugging guard).
-		defer func() {
-			for _, l := range dzrpListeners {
-				l.Close()
-			}
-		}()
-		for i, l := range dzrpListeners {
-			fmt.Printf("Machine %d (%s): DZRP on %s\n", i+1, models[i], l.Addr())
+		if err := dzrpSvc.Start(ms, names, false); err != nil {
+			zx.notice("DeZog server: %v", err)
+			return
 		}
-		attachDZRPConfig(deck, *dzrpHost, dzrpPortList, models)
-		// Extend the teardown hook to also close the machine's DZRP listener, keeping the HUD-forget
-		// the base hook already set.
-		if deck != nil {
-			deck.onMachineGone = func(gone *ZenZX) {
-				closeDZRPFor(dzrpListeners, gone)
-				hud.ForgetMachine(gone)
-			}
-		}
+		zx.notice("DeZog server on %s", strings.Join(dzrpSvc.Addrs(), ", "))
 	}
 
 	if err := startAutoruns(machines, models, autorunFiles); err != nil {
@@ -716,6 +733,9 @@ func RunGUI(args []string) {
 		// The drop-choice dialog is modal: draw it last so it sits over everything.
 		if dropC.Active() {
 			dropC.Draw(bar.renderer, screenW, screenH, bar.theme)
+		}
+		if manualsF.ask.Active() {
+			manualsF.ask.Draw(bar.renderer, screenW, screenH, bar.theme)
 		}
 	})
 
@@ -1132,16 +1152,12 @@ func RunGUI(args []string) {
 
 	// Load raw binary directly into memory if specified
 	if *binFile != "" {
-		addr, err := ParseAddr(*binAddr)
+		page, addr, err := ParseLoadTarget(*binAddr, *binPage)
 		if err != nil {
-			fmt.Printf("Invalid -binaddr %q: %v\n", *binAddr, err)
+			fmt.Printf("Invalid -binaddr %q or -binpage %q: %v\n", *binAddr, *binPage, err)
 		} else {
 			start := int(addr)
-			page, perr := ParsePage(*binPage)
-			if perr != nil {
-				fmt.Printf("Invalid -binpage: %v\n", perr)
-				page = -1
-			} else if page >= 0 {
+			if page >= 0 {
 				start = -1 // the page is not necessarily paged in at the address: no start unless -binstart says
 			}
 			if *binStart != "" {
@@ -1386,6 +1402,12 @@ func RunGUI(args []string) {
 			}
 		}
 
+		// A manual being asked about owns input while its dialog is open; a download that
+		// finished opens the manual.
+		manualsF.Poll(zx)
+		if manualsF.ask.Active() {
+			manualsF.Update(zx, zenuiraylib.Input())
+		}
 		// The Next drop-choice dialog, while open, owns input: copy the dropped
 		// files to the SD card, or load and run them, by the button pressed.
 		if dropC.Active() {

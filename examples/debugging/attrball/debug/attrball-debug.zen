@@ -1,0 +1,42 @@
+# Stop at each kind of shape, finish the frame's drawing (run to loop), take a picture; then let it
+# run and count the bounces. The stop on `shape` fires in choose_shape, after the erase and before
+# the draw, so a picture taken right at the stop would be an empty screen.
+#   zenzx-headless -bin=attrball.bin -binaddr=0x8000 -script=debug/attrball-debug.zen -frames=600 -shot-dir=debug
+0    sym        debug/attrball.sym
+0    debug      view px
+0    debug      view py
+0    debug      view vy
+0    debug      view shape
+0    debug      view bounces
+0    debug      stop shape == 1
+wait-stop  10s
+0    debug      view
+0    debug      run to loop
+0    shot       attrball-small zoom=2
+0    debug      stop -shape
+0    debug      stop shape == 2
+0    resume
+wait-stop  10s
+0    debug      view
+0    debug      mem 5A80 32
+0    debug      run to loop
+0    shot       attrball-wide zoom=2
+0    debug      stop -shape
+0    debug      stop shape == 3
+0    resume
+wait-stop  20s
+0    debug      view
+0    debug      run to loop
+0    shot       attrball-tall zoom=2
+0    debug      stop -shape
+0    debug      break draw_ball
+0    resume
+wait-stop
+0    debug      regs
+0    debug      dis draw_ball 6
+0    debug      break -draw_ball
+0    resume
+wait-mem   bounces >= 6   timeout=20s
+0    dump-mem   frame 16 frame
+0    dump-mem   bounces 8 bounces
+0    quit

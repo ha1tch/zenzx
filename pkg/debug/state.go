@@ -93,8 +93,18 @@ type StopBreakpoint struct{ Addr uint16 }
 // bytes, PC the program counter of the instruction that caused the change.
 type StopWatch struct {
 	Addr     uint16
+	Paged    bool // Addr is an offset in Page, a RAM page (pages.go)
+	Page     int
 	Old, New uint8
 	PC       uint16
+}
+
+// Where writes the watched address with its page, when it has one.
+func (v StopWatch) Where() string {
+	if v.Paged {
+		return FormatPagedAddr(v.Page, v.Addr)
+	}
+	return FormatPagedAddr(NoPage, v.Addr)
 }
 
 // StopHalted: the CPU executed HALT and is halted.
@@ -126,7 +136,7 @@ func StopString(s StopReason) string {
 	case StopBreakpoint:
 		return fmt.Sprintf("breakpoint @%04X", v.Addr)
 	case StopWatch:
-		return fmt.Sprintf("watch @%04X %02X->%02X (by PC %04X)", v.Addr, v.Old, v.New, v.PC)
+		return fmt.Sprintf("watch @%s %02X->%02X (by PC %04X)", v.Where(), v.Old, v.New, v.PC)
 	case StopHalted:
 		return "halted"
 	case StopStepsDone:

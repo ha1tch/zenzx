@@ -102,12 +102,12 @@ Z80.
 | command | what it does |
 |---|---|
 | `break ADDR`, `break`, `break -ADDR` | arm a breakpoint at ADDR, list them, remove one |
-| `watch ADDR`, `watch`, `watch -ADDR` | arm a watchpoint on the byte at ADDR (a run stops when it changes), list, remove |
+| `watch ADDR`, `watch`, `watch -ADDR` | arm a watchpoint on the byte at ADDR (a run stops when it changes), list, remove; ADDR may be `PAGE:ADDR` |
 | `step [N]`, `s` | execute N instructions, 1 by default; a CALL is followed into the routine |
 | `run`, `r`, `continue` | run until a breakpoint, a watch, a stop condition, HALT, or the run budget |
 | `run [to] ADDR` | run until PC reaches ADDR |
 | `regs` | the registers |
-| `mem ADDR [LEN]`, `mem ADDR..END` | a hex and ASCII dump, 64 bytes by default |
+| `mem ADDR [LEN]`, `mem ADDR..END` | a hex and ASCII dump, 64 bytes by default; ADDR may be `PAGE:ADDR` (below) |
 | `dis [ADDR] [N]`, `u` | disassemble N instructions, 8 by default, from PC when no address |
 | `set REG VALUE`, `set (ADDR) VALUE` | write a register, or a byte of memory |
 | `sym FILE`, `sym`, `sym -` | read a symbol file; count the names; forget them |
@@ -123,6 +123,28 @@ Z80.
 Addresses are `$hhhh` or `0xhhhh` in hexadecimal, `#ddd` in decimal, a bare token in hexadecimal,
 or a symbol's name. Types for `view` are `u8`, `u16` or `u32` with `dec`, `hex`, `bin` or `bcd`;
 `asciiz`; `pascal`; `char N`.
+
+### Paged memory
+
+On a 128K, +2, +2A or +3, and on a Next, an address can name a RAM page as well: `PAGE:ADDR`,
+the page in hexadecimal like an address (`$` and `0x` the same, `#` for decimal: a 16K bank 0 to 7,
+or an 8K page 0 to DF on a Next, 224 of them) and the offset in it as any address is written. The
+machine says how big its pages are, and the offset is checked against that: `3:2000` is in a
+128K's bank 3 and is past the end of a Next's page 3. A `mem` that runs over the end of a page
+goes on into the next, each row labelled with the page it is in (`3:3FF8`, then `4:0000`) and a
+note where the last page ends; `dis` stops at the end of its page; and a view that would straddle
+it (`view 3:3FFF u16`) is refused rather than read as part of the next page or as padding. The
+loaders read the page the same way: `-binpage 20 -binaddr 0010`, `-binaddr 20:0010` and the `bin`
+script verb's `bin f.bin 20:0010` are one load. `mem 3:0000 64` dumps the start of bank 3 whether or not it is paged
+in; `dis 6:0100 12` disassembles code in bank 6; `set (3:0100) 5` writes it; `view 7:1FF0 u16 as
+lives` shows a word of bank 7 in the Watches window and follows it there, not whatever the CPU
+has at that address now; `watch 3:0200` stops when that byte of bank 3 changes, through
+whichever address the program writes it at; `stop` works on such a view as on any other. The
+offset of a page is written as it is, `3:0100`, not as the CPU's address. A `break` is on the
+memory as the CPU sees it (a program runs where it is paged in), so `break 3:0100` is refused.
+The page is checked against the machine: a 48K has none. Scripts take the same form in
+`wait-mem`, `expect-mem` and `dump-mem` (section 10); the Hot Memory tab (section 2) edits the
+same pages with the mouse.
 
 A run that ends because nothing stopped it says so: the run budget (Preferences > Debugger, 20
 million instructions by default) is there so that `run` on a program that never stops still
@@ -227,10 +249,23 @@ so a program that waits on the frame interrupt (`HALT`, a `FRAMES`-counting loop
 the debugger as it does without it; Step runs the one instruction. Pause in VS Code holds it
 wherever it is.
 
+On a 128K or a Next, DeZog's Memory Banks pane and its long addresses (a breakpoint is "this
+address in this bank") follow the machine's paging as it is: ZenZX reports what each slot holds
+now, not the model's reset layout -- a 128K's four 16K slots (a RAM bank by its number, a ROM
+as 8 plus its number, the +3's all-RAM modes included), a Next's eight 8K slots (the ROM slots
+as 254 and 255). A breakpoint set in a bank the program pages in later is matched when it is
+hit. The memory and disassembly views are the CPU's 64K as paged at that moment, as DeZog reads
+them (it does not use the bank-read command); for a bank that is paged out, ZenZX's own
+debugger has `PAGE:ADDR` (section 4).
+
 From the window the same: Help and Tools > Developer > **Write DeZog config...** writes the file
 into the project folder chosen in a browser, **Open in VS Code...** writes it and opens the
 folder in a new VS Code window, and **Copy DeZog config** puts the text on the clipboard for
-pasting. `-dzrp-config` prints it.
+pasting. `-dzrp-config` prints it. The three rows need the server: they are disabled while
+nothing serves DZRP, which is the case for a program started without `-dzrp on` -- from an
+installer's shortcut, say -- until Developer > **Start DeZog server** starts it on the running
+machines (the machines go on running; `-dzrp-break`'s hold at the entry is the flag's alone).
+**Stop DeZog server** closes the ports again.
 
 ### The launch configuration
 
@@ -295,6 +330,17 @@ each under its own DeZog window, is the way to see where their behaviour parts -
 a lockstep mode that stops both at the first instruction where they differ is proposed in
 `docs/proposals/lockstep.md`.
 
+### Worked examples
+
+`examples/debugging/` in the source, and `zenzx-<version>-debugging-examples.zip` on a release,
+hold seven small programs made for this manual: nested calls and the call stack, a `HALT` loop
+that proves the interrupt comes under Continue, calculations with known answers to watch,
+three attribute-only pictures and animations with stop conditions on their variables, and
+`curvebank/`, a 128K program that keeps forty animation frames in banks 1, 3, 4, 6 and 7, to
+debug with `PAGE:ADDR` and a watch on a byte of a bank. Each
+folder has the source, the `.bin`, the `.sld` and `.sym`, a ready `.vscode/launch.json`,
+scripts that use the debugger, screenshots, and a README of exactly what to expect.
+
 ## 10. Scripts and the headless program
 
 `zenzx-headless` runs a machine with no window: `-frames N`, screenshots, and a `.zen` script
@@ -303,7 +349,8 @@ symbol name (`sym prog.sym`, then `wait-mem score >= 100`, `expect-mem lives == 
 `dump-mem score 16 score` to print a value). `bin` loads a binary at an offset into the run,
 `snapshot-save` writes the machine's state at that moment to a snapshot, to be loaded in the
 window and looked at with the debugger; `shot` with `zoom=N` enlarges a capture for looking at
-sprites. It is the tool for a repeatable check of a program's behaviour, and it serves DZRP too:
+sprites, and `gif` records a stretch of the run as an animated GIF (the `curvebank` example makes
+its 2-second loop that way). It is the tool for a repeatable check of a program's behaviour, and it serves DZRP too:
 `zenzx-headless -dzrp on -frames 0` is a machine for DeZog with no window at all.
 [headless.md](headless.md) and [zenscript.md](zenscript.md) have the flags and the verbs.
 
